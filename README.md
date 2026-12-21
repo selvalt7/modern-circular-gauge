@@ -514,3 +514,11 @@ The new `modern-circular-gauge.js` will be build in `dist` folder
 [github-latest-downloads]: https://img.shields.io/github/downloads/selvalt7/modern-circular-gauge/latest/total?style=flat
 [github-stars]: https://img.shields.io/github/stars/selvalt7/modern-circular-gauge?style=flat
 [hass-forum]: https://img.shields.io/badge/Forum-Home_Assistant?style=flat&logo=homeassistant&logoColor=%2318BCF2&label=Home%20Assistant&color=%2318BCF2
+
+## Fixes
+
+### WebKit (iPad) gauge height fix
+
+On iPad Safari / Home Assistant Companion (WebKit engine), gauge cards were stretched vertically to hundreds of pixels and overlapped adjacent cards in masonry views. Root cause: WebKit resolves the `svg` percentage height (`height: 100%`) against the *viewport* instead of the parent container, inflating the whole `height: 100%` style chain (`ha-card` → `.container` → `.gauge-container` → `svg`).
+
+The fix sizes the card itself with `aspect-ratio: 1 / 1` and switches the `svg` rules from `height: 100%` to `height: auto; aspect-ratio: 1 / 1`, keeping a stable 1:1 circle in every engine (no visual change on Chrome/Firefox/Safari ≥ 15).
