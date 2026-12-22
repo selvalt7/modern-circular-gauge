@@ -237,9 +237,9 @@ export class ModernCircularGaugeElement extends LitElement {
       --gauge-primary-color: var(--light-blue-color);
 
       --gauge-color: var(--gauge-primary-color);
-      --gauge-stroke-width: 6px;
-      --gauge-default-stroke-width: 6px;
-      --gauge-needle-width: 4px;
+      --gauge-stroke-width: 6;
+      --gauge-default-stroke-width: 6;
+      --gauge-needle-width: 4;
     }
     svg {
       width: 100%;
