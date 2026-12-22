@@ -1481,8 +1481,8 @@ export class ModernCircularGauge extends LitElement {
       --gauge-tertiary-color: var(--light-green-color);
 
       --gauge-color: var(--gauge-primary-color);
-      --gauge-stroke-width: 6px;
-      --inner-gauge-stroke-width: 4px;
+      --gauge-stroke-width: 6;
+      --inner-gauge-stroke-width: 4;
       --gauge-header-font-size: 14px;
 
       --half-gauge-padding: 16px 0px 24px;
@@ -1684,7 +1684,7 @@ export class ModernCircularGauge extends LitElement {
     .needle-border {
       fill: none;
       stroke-linecap: round;
-      stroke-width: calc(var(--gauge-stroke-width) + 4px);
+      stroke-width: calc(var(--gauge-stroke-width) + 4);
       stroke: var(--card-background-color);
       transition: all 1s ease 0s, stroke 0.3s ease-out;
     }
@@ -1698,8 +1698,8 @@ export class ModernCircularGauge extends LitElement {
     }
 
     .dual-gauge modern-circular-gauge-element {
-      --gauge-stroke-width: 4px;
-      --gauge-default-stroke-width: 4px;
+      --gauge-stroke-width: 4;
+      --gauge-default-stroke-width: 4;
     }
 
     .dot {
