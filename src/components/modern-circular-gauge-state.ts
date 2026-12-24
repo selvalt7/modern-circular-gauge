@@ -146,7 +146,7 @@ export class ModernCircularGaugeState extends LitElement {
 
     svg {
       width: 100%;
-      height: 100%;
+      height: auto; aspect-ratio: 1 / 1;
       display: block;
       pointer-events: none;
     }
