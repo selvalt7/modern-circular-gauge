@@ -319,7 +319,7 @@ export class ModernCircularGaugeElement extends LitElement {
       stroke: var(--gauge-color);
       fill: none;
       stroke-linecap: round;
-      stroke-width: calc(var(--gauge-stroke-width) * 0.75);
+      stroke-width: calc(var(--gauge-stroke-width) * 0.75px);
       vector-effect: non-scaling-stroke;
     }
 
@@ -327,21 +327,21 @@ export class ModernCircularGaugeElement extends LitElement {
       stroke: black;
       fill: black;
       stroke-linejoin: miter;
-      stroke-width: calc(var(--gauge-needle-width) + (var(--gauge-stroke-width) * 0.75));
+      stroke-width: calc(var(--gauge-needle-width) * 1px + var(--gauge-stroke-width) * 0.75px);
       vector-effect: non-scaling-stroke;
     }
 
     .needle-border {
       fill: none;
       stroke-linecap: round;
-      stroke-width: calc(var(--gauge-stroke-width) + var(--gauge-needle-width));
+      stroke-width: calc((var(--gauge-stroke-width) + var(--gauge-needle-width)) * 1px);
       transition: all 1s ease 0s, stroke 0.3s ease-out;
     }
     
     .dot {
       fill: none;
       stroke-linecap: round;
-      stroke-width: calc(var(--gauge-stroke-width) / 2);
+      stroke-width: calc(var(--gauge-stroke-width) * 0.5px);
       stroke: var(--primary-text-color);
       transition: all 1s ease 0s;
     }
