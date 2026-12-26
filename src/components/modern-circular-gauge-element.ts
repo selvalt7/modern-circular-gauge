@@ -100,7 +100,7 @@ export class ModernCircularGaugeElement extends LitElement {
       return html`
       <svg viewBox="-50 ${this.gaugeType == "half" ? 0 : -50} 100 ${this.gaugeType == "half" ? 50 : 100}" preserveAspectRatio="xMidYMid"
         overflow="visible"
-        style=${styleMap({ "--gauge-stroke-width": this.foregroundStyle?.width ? `${this.foregroundStyle?.width}px` : undefined,
+        style=${styleMap({ "--gauge-stroke-width": this.foregroundStyle?.width || undefined,
         "--gauge-color": this.foregroundStyle?.color && this.foregroundStyle?.color != "adaptive" ? computeCssColor(this.foregroundStyle?.color) : computeSegments(this.value, this.segments, this.smoothSegments, this),
         "transform": `rotate(${this._rotateAngle}deg)` })}
       >
@@ -119,7 +119,7 @@ export class ModernCircularGaugeElement extends LitElement {
       return html`
         <svg viewBox="-50 ${this.gaugeType == "half" ? 0 : -50} 100 ${this.gaugeType == "half" ? 50 : 100}" preserveAspectRatio="xMidYMid"
           overflow="visible"
-          style=${styleMap({ "--gauge-stroke-width": this.foregroundStyle?.width ? `${this.foregroundStyle?.width}px` : undefined,
+          style=${styleMap({ "--gauge-stroke-width": this.foregroundStyle?.width || undefined,
           "--gauge-color": this.foregroundStyle?.color && this.foregroundStyle?.color != "adaptive" ? computeCssColor(this.foregroundStyle?.color) : computeSegments(this.value, this.segments, this.smoothSegments, this),
           "transform": `rotate(${this._rotateAngle}deg)` })}
         >
@@ -131,7 +131,7 @@ export class ModernCircularGaugeElement extends LitElement {
               </mask>
               ${!this.disableBackground ? svg`
               <mask id="gradient-path">
-                ${renderPath("arc", this._path, undefined, styleMap({ "stroke": "white", "stroke-width": this.backgroundStyle?.width ? `${this.backgroundStyle?.width}px` : undefined }))}
+                ${renderPath("arc", this._path, undefined, styleMap({ "stroke": "white", "stroke-width": this.backgroundStyle?.width || undefined }))}
               </mask>
               `: nothing}
               <mask id="gradient-current-path">
@@ -140,7 +140,7 @@ export class ModernCircularGaugeElement extends LitElement {
             </defs>
             ${!this.disableBackground ? svg`
             <g class="background" mask=${ifDefined(needle ? "url(#needle-border-mask)" : undefined)} style=${styleMap({ "opacity": this.backgroundStyle?.opacity,
-              "--gauge-stroke-width": this.backgroundStyle?.width ? `${this.backgroundStyle?.width}px` : undefined })}>
+              "--gauge-stroke-width": this.backgroundStyle?.width || undefined })}>
               ${this.segments && (needle || this.backgroundStyle?.color == "adaptive") ? svg`
               <g class=${classMap({ "segments": true, "segments-opaque": typeof this.backgroundStyle?.opacity != "undefined" })} mask=${ifDefined(this.smoothSegments ? "url(#gradient-path)" : undefined)}>
                 ${renderColorSegments(this.segments, min, max, this.radius, this.smoothSegments, this._maxAngle)}
@@ -189,7 +189,7 @@ export class ModernCircularGaugeElement extends LitElement {
           this.invertedMode
         );
         const cls = border ? "needle-border" : "needle";
-        const extra = border ? styleMap({ stroke: "black", "--gauge-needle-width": this.needleConfig?.border_width != undefined ? `${this.needleConfig.border_width}px` : undefined }) : undefined;
+        const extra = border ? styleMap({ stroke: "black", "--gauge-needle-width": this.needleConfig?.border_width }) : undefined;
         return renderPath(cls, this._path!, needleStrokeDash, extra);
       }
     }
@@ -208,7 +208,7 @@ export class ModernCircularGaugeElement extends LitElement {
     const cls = border
       ? `needle-${this.needleConfig?.type?.toLowerCase() || "default"}-border`
       : `needle-${this.needleConfig?.type?.toLowerCase() || "default"}`;
-    const style = border ? styleMap({ stroke: "black", "--gauge-needle-width": this.needleConfig?.border_width != undefined ? `${this.needleConfig.border_width}px` : undefined, transform: `rotate(${this.needleConfig.rotate || 0}deg)` })
+    const style = border ? styleMap({ stroke: "black", "--gauge-needle-width": this.needleConfig?.border_width, transform: `rotate(${this.needleConfig.rotate || 0}deg)` })
       : `transform: rotate(${this.needleConfig.rotate || 0}deg); ${this.needleConfig.type === "custom" ? this.needleConfig.custom_path_style : ""}`;
     
     return renderPathNeedle(
@@ -319,7 +319,7 @@ export class ModernCircularGaugeElement extends LitElement {
       stroke: var(--gauge-color);
       fill: none;
       stroke-linecap: round;
-      stroke-width: calc(var(--gauge-stroke-width) * 0.75);
+      stroke-width: calc(var(--gauge-stroke-width) * 0.75px);
       vector-effect: non-scaling-stroke;
     }
 
@@ -327,21 +327,21 @@ export class ModernCircularGaugeElement extends LitElement {
       stroke: black;
       fill: black;
       stroke-linejoin: miter;
-      stroke-width: calc(var(--gauge-needle-width) + (var(--gauge-stroke-width) * 0.75));
+      stroke-width: calc(var(--gauge-needle-width) * 1px + var(--gauge-stroke-width) * 0.75px);
       vector-effect: non-scaling-stroke;
     }
 
     .needle-border {
       fill: none;
       stroke-linecap: round;
-      stroke-width: calc(var(--gauge-stroke-width) + var(--gauge-needle-width));
+      stroke-width: calc((var(--gauge-stroke-width) + var(--gauge-needle-width)) * 1px);
       transition: all 1s ease 0s, stroke 0.3s ease-out;
     }
     
     .dot {
       fill: none;
       stroke-linecap: round;
-      stroke-width: calc(var(--gauge-stroke-width) / 2);
+      stroke-width: calc(var(--gauge-stroke-width) * 0.5px);
       stroke: var(--primary-text-color);
       transition: all 1s ease 0s;
     }

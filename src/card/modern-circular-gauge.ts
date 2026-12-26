@@ -1684,7 +1684,7 @@ export class ModernCircularGauge extends LitElement {
     .needle-border {
       fill: none;
       stroke-linecap: round;
-      stroke-width: calc(var(--gauge-stroke-width) + 4);
+      stroke-width: calc((var(--gauge-stroke-width) + 4) * 1px);
       stroke: var(--card-background-color);
       transition: all 1s ease 0s, stroke 0.3s ease-out;
     }
@@ -1705,7 +1705,7 @@ export class ModernCircularGauge extends LitElement {
     .dot {
       fill: none;
       stroke-linecap: round;
-      stroke-width: calc(var(--gauge-stroke-width) / 2);
+      stroke-width: calc(var(--gauge-stroke-width) * 0.5px);
       stroke: var(--primary-text-color);
       transition: all 1s ease 0s;
     }
