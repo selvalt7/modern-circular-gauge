@@ -29,13 +29,14 @@ Modern look at the default Home Assistant gauge card
 - Small history graph
 - Visual editor with template support
 
+<!-- ha-marketplace:exclude-start -->
 ## Install
 
-### HACS
+### Marketplace
 
-Modern circular gauge is available in [HACS](https://hacs.xyz/).
+Modern circular gauge is available in [Marketplace](https://www.home-assistant.io/integrations/marketplace/).
 
-Simply click on the button to open the repository in HACS or just search for "Modern Circular Gauge" and download it through the UI.
+Simply click on the button to open the repository in Marketplace or just search for "Modern Circular Gauge" and download it through the UI.
 
 [![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=selvalt7&repository=modern-circular-gauge&category=plugin)
 
@@ -55,7 +56,7 @@ Simply click on the button to open the repository in HACS or just search for "Mo
             - url: /local/modern-circular-gauge.js
               type: module
       ```
-
+<!-- ha-marketplace:exclude-end -->
 ## Options
 
 Card and badge can be configured through visual editor or by `yaml`.
