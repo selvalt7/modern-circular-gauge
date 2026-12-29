@@ -1,3 +1,4 @@
+import { HassEntity } from "home-assistant-js-websocket";
 import { EntityNameItem } from "../ha/data/entity_name";
 import { LovelaceCardConfig } from "../ha/data/lovelace";
 
@@ -18,8 +19,9 @@ export interface BaseEntityConfig {
     max?: number | string;
     decimals?: number;
     needle?: boolean;
+    needle_config?: NeedleConfig;
     show_seconds?: boolean;
-    show_gauge?: "none" | "inner" | "outter" | "outer";
+    show_gauge?: "none" | "inner" | "outer";
     show_state?: boolean;
     show_unit?: boolean;
     show_in_graph?: boolean;
@@ -31,6 +33,7 @@ export interface BaseEntityConfig {
     inverted_mode?: boolean;
     gauge_radius?: number;
     smooth_segments?: boolean;
+    state_size?: "small" | "big";
     gauge_background_style?: GaugeElementConfig;
     gauge_foreground_style?: GaugeElementConfig;
     adaptive_state_color?: boolean;
@@ -42,7 +45,6 @@ export interface BaseEntityConfig {
 
 export interface SecondaryEntity extends BaseEntityConfig {
     template?: string;
-    state_size?: "small" | "big";
     gauge_width?: number;
     [key: string]: any;
 };
@@ -71,6 +73,22 @@ export interface NeedleConfig {
 }
 
 export type EntityNames = "primary" | "secondary" | "tertiary";
+
+export interface GaugeSlot {
+  name: EntityNames;
+  className: string;          // "", "secondary", "tertiary"
+  config: BaseEntityConfig;
+  stateObj?: HassEntity;
+  stateOverride?: string | number;
+  value?: number;
+  label?: string;
+  min?: number;
+  max?: number;
+  segments?: SegmentsConfig[];
+  disableBackground?: boolean;
+  error?: boolean;
+  isTimerOrTimestamp?: boolean;
+}
 
 export interface ModernCircularGaugeConfig extends LovelaceCardConfig {
     entity: string;

@@ -4,7 +4,7 @@ import { ActionHandlerEvent } from "../ha/data/lovelace";
 import { hasAction } from "../ha/panels/lovelace/common/has-action";
 import { computeSegments } from "../utils/gauge";
 import { registerCustomCard } from "../utils/custom-cards";
-import type { EntityNames, GaugeElementConfig, ModernCircularGaugeConfig, SecondaryEntity, SegmentsConfig, TertiaryEntity } from "./type";
+import type { BaseEntityConfig, EntityNames, GaugeElementConfig, GaugeSlot, ModernCircularGaugeConfig, SecondaryEntity, SegmentsConfig, TertiaryEntity } from "./type";
 import { LovelaceLayoutOptions, LovelaceGridOptions } from "../ha/data/lovelace";
 import { handleAction } from "../ha/handle-action";
 import { HomeAssistant } from "../ha/types";
@@ -338,12 +338,145 @@ export class ModernCircularGauge extends LitElement {
     return combinedStates;
   }
 
+  private _resolveSlot(slotName: EntityNames): GaugeSlot | undefined {
+    if (!this._config) {
+      return undefined;
+    }
+
+    const slotConfig = this._getSlotConfig(slotName);
+
+    if (!slotConfig) {
+      return undefined;
+    }
+
+    if (!slotConfig.entity) {
+      return undefined;
+    }
+
+    const stateObj = this._getEntityStateObj(slotName);
+    const entityState = this._getEntityState(slotName, slotConfig.attribute);
+    const templatedState = this._slotTemplate(slotName, "entity");
+    const isEntityTemplate = isTemplate(slotConfig.entity);
+
+    if (!stateObj && templatedState === undefined) {
+      let error: "missing" | "blank" = "missing";
+
+      if (isEntityTemplate) {
+        error = "blank";
+      } else {
+        error = "missing";
+      }
+      return {
+        name: slotName,
+        className: slotName,
+        config: slotConfig,
+        error: true,
+      }
+    }
+
+    if (stateObj && stateObj?.state === "unavailable") {
+      return {
+        name: slotName,
+        className: slotName,
+        config: slotConfig,
+        stateObj: stateObj,
+        error: true,
+      };
+    }
+
+    const domain = computeStateDomain(stateObj!);
+    let secondsUntil: number | undefined;
+
+    if ((!isEntityTemplate && stateObj && stateObj?.attributes?.device_class === "timestamp") ||
+      TIMESTAMP_STATE_DOMAINS.includes(domain)
+    ) {
+      secondsUntil = getTimestampRemainingSeconds(stateObj!);
+      this._isTimerOrTimestamp = true;
+    }
+
+    let calculatedMax: number | undefined;
+
+    if (domain === "timer") {
+      calculatedMax = durationToSeconds(stateObj?.attributes?.duration ?? "00:00");
+      secondsUntil = getTimerRemainingSeconds(stateObj!);
+      this._isTimerOrTimestamp = true;
+    }
+
+    if (this._config.combine_gauges && this._config.gauge_type === "full") {
+      calculatedMax = this._getEntityStatesSum(true);
+    }
+
+    const numberState = Number(templatedState ?? secondsUntil ?? entityState);
+
+    const stateOverride = 
+      this._config.combine_gauges && this._config.gauge_type === "full" 
+      ? this._getEntityStatesSum(true)
+      : (this._slotTemplate(slotName, "stateText") ?? (isTemplate(String(slotConfig.state_text)) ? "" : (slotConfig.state_text || undefined)));
+
+    if (isNaN(numberState)) {
+      return {
+        name: slotName,
+        className: slotName,
+        stateOverride: stateOverride,
+        config: slotConfig,
+        stateObj: stateObj,
+        error: true,
+      };
+    }
+
+    const min = parseNumericValue(this._slotTemplate(slotName, "min") ?? slotConfig.min) ?? DEFAULT_MIN;
+    const max = parseNumericValue(this._slotTemplate(slotName, "max") ?? slotConfig.max ?? calculatedMax) ?? DEFAULT_MAX;
+
+    const segments = (this._slotTemplate(slotName, "segments") as unknown as SegmentsConfig[]) ?? slotConfig.segments;
+    const segmentsLabel = this._getSegmentLabel(numberState, segments);
+
+    return {
+      name: slotName,
+      className: slotName,
+      config: slotConfig,
+      stateObj: stateObj,
+      value: numberState,
+      min: min,
+      max: max,
+      stateOverride: (segmentsLabel || stateOverride) ?? templatedState,
+      label: this._slotTemplate(slotName, "label") ?? (isTemplate(String(slotConfig.label)) ? "" : slotConfig.label),
+      segments: segments
+    }
+  }
+
+  private _getSlotConfig(slotName: EntityNames): BaseEntityConfig | undefined {
+    if (!this._config) {
+      return undefined;
+    }
+
+    if (slotName === "primary") {
+      return this._config;
+    }
+
+    const slotConfig = this._config[slotName];
+
+    if (typeof slotConfig === "string") {
+      return { 
+        entity: slotConfig,
+        show_gauge: "none",
+      };
+    }
+
+    return slotConfig;
+  }
+
   protected render(): TemplateResult {
     if (!this.hass || !this._config) {
       return html``;
     }
 
     this._buildEntityStates();
+
+    const primarySlot = this._resolveSlot("primary");
+    const secondarySlot = this._resolveSlot("secondary");
+    const tertiarySlot = this._resolveSlot("tertiary");
+
+    const slotMap: Map<EntityNames, GaugeSlot | undefined> = new Map([["primary", primarySlot], ["secondary", secondarySlot?.config.show_gauge !== "none" ? secondarySlot : undefined], ["tertiary", tertiarySlot?.config.show_gauge !== "none" ? tertiarySlot : undefined]]);
 
     const stateObj = this._getEntityStateObj("primary");
     const entityState = this._getEntityState("primary", this._config.attribute);
@@ -444,33 +577,12 @@ export class ModernCircularGauge extends LitElement {
       >
         <div class="gauge-container">
           <modern-circular-gauge-element
-            .min=${min}
-            .max=${max}
-            .value=${numberState}
-            .radius=${this._config.gauge_radius ?? RADIUS}
+            .slotConfig=${slotMap}
             .gaugeType=${this._config.gauge_type}
-            .segments=${segments}
-            .smoothSegments=${this._config.smooth_segments}
-            .foregroundStyle=${this._config.gauge_foreground_style}
-            .backgroundStyle=${this._config.gauge_background_style}
-            .needle=${this._config.needle}
-            .startFromZero=${this._config.start_from_zero}
             .rotateGauge=${this._config.rotate_gauge}
             .linePadding=${this._config.combine_gauges && this._config.gauge_type === "full" ? 7.5 : 0}
             .lineOffset=${this._config.combine_gauges && this._config.gauge_type === "full" ?  3.25 : 0}
-            .invertedMode=${this._config.inverted_mode}
-            .needleConfig=${this._config.needle_config}
           ></modern-circular-gauge-element>
-          ${typeof this._config.secondary != "string" ? 
-          (this._config.secondary?.show_gauge && this._config.secondary?.show_gauge != "none") || (this._config.combine_gauges && this._config.gauge_type === "full") ?
-          this._renderSecondaryGauge()
-          : nothing
-          : nothing}
-          ${typeof this._config.tertiary != "string" ? 
-          this._config.tertiary?.show_gauge && this._config.tertiary?.show_gauge != "none" ?
-          this._renderTertiaryGauge()
-          : nothing
-          : nothing}
         </div>
         ${this._config.show_graph ? this._renderGraph() : nothing}
         <div class="gauge-state">
@@ -1029,7 +1141,7 @@ export class ModernCircularGauge extends LitElement {
 
     if (secondary.adaptive_state_color || secondary.adaptive_label_color) {
       secondaryColor = "var(--gauge-color)";
-      if (secondary.show_gauge == "outter" || secondary.show_gauge == "outer") {
+      if (secondary.show_gauge == "outer") {
         secondaryColor = computeSegments(state, (this._templateResults?.segments?.result as unknown) as SegmentsConfig[] ?? this._config?.segments, this._config?.smooth_segments, this);
       } else if (segments) {
         secondaryColor = computeSegments(state, segments, this._config?.smooth_segments, this);
@@ -1176,7 +1288,7 @@ export class ModernCircularGauge extends LitElement {
 
     if (tertiary.adaptive_state_color || tertiary.adaptive_label_color) {
       adaptiveColor = "var(--gauge-color)";
-      if (tertiary.show_gauge == "outter" || tertiary.show_gauge == "outer") {
+      if (tertiary.show_gauge == "outer") {
         adaptiveColor = computeSegments(state, (this._templateResults?.segments?.result as unknown) as SegmentsConfig[] ?? this._config?.segments, this._config?.smooth_segments, this);
       } else if (segments) {
         adaptiveColor = computeSegments(state, segments, this._config?.smooth_segments, this);

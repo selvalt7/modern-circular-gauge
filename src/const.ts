@@ -14,6 +14,12 @@ export const RADIUS = 47;
 export const INNER_RADIUS = 42;
 export const TERTIARY_RADIUS = 37;
 
+export const RADIUS_MAP: Record<"primary" | "secondary" | "tertiary", number> = {
+  primary: RADIUS,
+  secondary: INNER_RADIUS,
+  tertiary: TERTIARY_RADIUS,
+};
+
 export const NUMBER_ENTITY_DOMAINS = ["sensor", "number", "counter", "input_number", "timer"];
 export const TIMESTAMP_STATE_DOMAINS = ["button", "input_button", "scene"];
 
