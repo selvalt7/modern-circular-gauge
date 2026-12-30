@@ -423,9 +423,13 @@ export class ModernCircularGauge extends LitElement {
         error: true,
       };
     }
-
-    const min = parseNumericValue(this._slotTemplate(slotName, "min") ?? slotConfig.min) ?? DEFAULT_MIN;
-    const max = parseNumericValue(this._slotTemplate(slotName, "max") ?? slotConfig.max ?? calculatedMax) ?? DEFAULT_MAX;
+    
+    const min = (slotConfig.show_gauge === "outer" ?
+      parseNumericValue(this._slotTemplate("primary", "min") ?? this._config.min) : 
+      parseNumericValue(this._slotTemplate(slotName, "min") ?? slotConfig.min)) ?? DEFAULT_MIN;
+    const max = (slotConfig.show_gauge === "outer" ?
+      parseNumericValue(this._slotTemplate("primary", "max") ?? this._config.max ?? calculatedMax) : 
+      parseNumericValue(this._slotTemplate(slotName, "max") ?? slotConfig.max ?? calculatedMax)) ?? DEFAULT_MAX;
 
     const segments = (this._slotTemplate(slotName, "segments") as unknown as SegmentsConfig[]) ?? slotConfig.segments;
     const segmentsLabel = this._getSegmentLabel(numberState, segments);
