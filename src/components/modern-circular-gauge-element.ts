@@ -38,7 +38,7 @@ export class ModernCircularGaugeElement extends LitElement {
           if (slot) {
             const targetRadius = slot.name === "primary" ? this.slotConfig.get('primary')?.config?.gauge_radius ?? RADIUS_MAP['primary'] : slot.config.show_gauge == "outer" ?
               this.slotConfig.get('primary')?.config.gauge_radius ?? RADIUS_MAP['primary'] :
-              slot.config.gauge_radius ?? RADIUS_MAP[slot.name]
+              this._getGaugeRadius(slot);
             const path = svgArc({
               x: 0,
               y: 0,
@@ -116,7 +116,7 @@ export class ModernCircularGaugeElement extends LitElement {
       const min = flipGauge ? -slotMax : slotMin;
       const max = flipGauge ? slotMin : slotMax;
       
-      const radius = slot.config.gauge_radius ?? RADIUS_MAP[slot.name];
+      const radius = this._getGaugeRadius(slot);
       const current = slot.config.needle ? undefined : currentDashArc(value * (flipGauge ? -1.0 : 1.0), min, max, radius, (slot.config.start_from_zero || flipGauge), this._maxAngle, undefined, undefined, slot.config.inverted_mode);
       const needle = slot.config.needle ? strokeDashArc(value, value, min, max, radius, this._maxAngle, undefined, undefined, slot.config.inverted_mode) : undefined;
       
@@ -194,7 +194,7 @@ export class ModernCircularGaugeElement extends LitElement {
     border = false
   ): TemplateResult {
     if (!slot.value) return svg``;
-    const radius = slot.config.show_gauge == "outer" ? this.slotConfig.get('primary')?.config.gauge_radius ?? RADIUS_MAP['primary'] : slot.config.gauge_radius ?? RADIUS_MAP[slot.name];
+    const radius = slot.config.show_gauge == "outer" ? this.slotConfig.get('primary')?.config.gauge_radius ?? RADIUS_MAP['primary'] : this._getGaugeRadius(slot);
     if (slot.config.needle_config?.type === "default" || !slot.config.needle_config?.type) {
       // if (slot.config.show_gauge == "outer") {
       //   const current = strokeDashArc(slot.value ?? 0, slot.value ?? 0, slot.min ?? DEFAULT_MIN, slot.max ?? DEFAULT_MAX, radius, this._maxAngle, undefined, undefined, slot.config.inverted_mode);
@@ -256,6 +256,16 @@ export class ModernCircularGaugeElement extends LitElement {
 
   private _isDualGauge(): boolean {
     return (this.slotConfig.has("secondary") && this.slotConfig.get("secondary")?.config.show_gauge == "inner") || (this.slotConfig.has("tertiary") && this.slotConfig.get("tertiary")?.config.show_gauge == "inner");
+  }
+
+  private _getGaugeRadius(slot: GaugeSlot): number {
+    const secondarySlot = this.slotConfig.get("secondary");
+    const secondaryInner = secondarySlot && secondarySlot.config.show_gauge == "inner";
+
+    if (slot.name === "tertiary") {
+      return slot.config.gauge_radius ?? (secondaryInner ? RADIUS_MAP["tertiary"] : RADIUS_MAP["secondary"]);
+    }
+    return slot.config.gauge_radius ?? RADIUS_MAP[slot.name];
   }
 
   static get styles() {
