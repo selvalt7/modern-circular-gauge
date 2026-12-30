@@ -75,24 +75,26 @@ export class ModernCircularGaugeElement extends LitElement {
 
     const path = this._paths?.get(slot.name)!;
 
-    if (slot.error) {
-      return svg`
-        <g>
-          ${!slot.disableBackground ? renderPath("arc clear", path) : nothing}
-        </g>`;
-    }
-
     const value = slot.value ?? 0;
 
     if (slot.config.show_gauge == "outer") {
+      if (slot.error || !value) {
+        return svg``;
+      }
       return svg`
       <g class=${slot.className} style=${styleMap({ "--gauge-stroke-width": slot.config.gauge_foreground_style?.width || undefined,
       "--gauge-color": slot.config.gauge_foreground_style?.color && slot.config.gauge_foreground_style?.color != "adaptive" ? computeCssColor(slot.config.gauge_foreground_style?.color) : computeSegments(value, slot.config.segments, slot.config.smooth_segments, this)})}>
-        ${!slot.config.gauge_foreground_style?.color ? this._renderNeedle(slot, path, true) : nothing}
+        <!-- ${!slot.config.gauge_foreground_style?.color && (slot.config.needle_config?.type ?? "default") === "default" ? this._renderNeedle(slot, path, true) : nothing} -->
         ${this._renderNeedle(slot, path, false)}
       </g>
       `
     } else {
+      if (slot.error || !value) {
+        return svg`
+        <g>
+          ${!slot.disableBackground ? renderPath("arc clear", path) : nothing}
+        </g>`;
+      }
       const flipGauge = false; // TODO: Add support for combine mode
       const slotMin = slot.min ?? DEFAULT_MIN;
       const slotMax = slot.max ?? DEFAULT_MAX;
@@ -109,7 +111,8 @@ export class ModernCircularGaugeElement extends LitElement {
         <defs>
           <mask id=${`${slot.name}-needle-border-mask`}>
             <rect x="-70" y="-70" width="140" height="140" fill="white"/>
-            ${this._renderNeedle(slot, path, true)}
+            ${slot.config.needle ? this._renderNeedle(slot, path, true) : nothing}
+            ${this._renderOuterNeedleBorder(slot)}
           </mask>
           ${!slot.disableBackground ? svg`
           <mask id=${`${slot.name}-gradient-path`}>
@@ -121,7 +124,7 @@ export class ModernCircularGaugeElement extends LitElement {
           </mask>
         </defs>
         ${!slot.disableBackground ? svg`
-        <g class="background" mask=${ifDefined(needle ? `url(#${slot.name}-needle-border-mask)` : undefined)} style=${styleMap({ "opacity": slot.config.gauge_background_style?.opacity,
+        <g class="background" mask=${`url(#${slot.name}-needle-border-mask)`} style=${styleMap({ "opacity": slot.config.gauge_background_style?.opacity,
           "--gauge-stroke-width": slot.config.gauge_background_style?.width || undefined })}>
           ${slot.segments && (needle || slot.config.gauge_background_style?.color == "adaptive") ? svg`
           <g class=${classMap({ "segments": true, "segments-opaque": typeof slot.config.gauge_background_style?.opacity != "undefined" })} mask=${ifDefined(slot.config.smooth_segments ? `url(#${slot.name}-gradient-path)` : undefined)}>
@@ -136,12 +139,37 @@ export class ModernCircularGaugeElement extends LitElement {
         <g class="foreground-segments" mask=${ifDefined(`url(#${slot.name}-gradient-current-path)`)} style=${styleMap({ "opacity": slot.config.gauge_foreground_style?.opacity })}>
           ${renderColorSegments(slot.segments, min, max, radius, slot.config.smooth_segments, this._maxAngle)}
         </g>
-        ` : renderPath("arc current", path, current, styleMap({ "visibility": (slot.config.inverted_mode ? (value >= max) : (value <= min && min >= 0)) || (flipGauge && value <= slotMin) ? "hidden" : "visible", "opacity": slot.config.gauge_foreground_style?.opacity }))
+        ` : svg`<g mask=${`url(#${slot.name}-needle-border-mask)`}>
+        ${renderPath("arc current", path, current, styleMap({ "visibility": (slot.config.inverted_mode ? (value >= max) : (value <= min && min >= 0)) || (flipGauge && value <= slotMin) ? "hidden" : "visible", "opacity": slot.config.gauge_foreground_style?.opacity }))}
+        </g>`
         : nothing}
-        ${this._renderNeedle(slot, path)}
+        ${slot.config.needle ? this._renderNeedle(slot, path) : nothing}
       </g>
       `;
     }
+  }
+
+  private _renderOuterNeedleBorder(slot: GaugeSlot): TemplateResult {
+    if (slot.name !== "primary") {
+      return svg``;
+    }
+
+    return svg`
+      ${Array.from(this.slotConfig).map(([_, needleSlot]) => {
+        if (!needleSlot) {
+          return nothing;
+        }
+        if (needleSlot.name === "primary" || needleSlot.config.show_gauge != "outer") {
+          return nothing;
+        }
+        const path = this._paths?.get(needleSlot.name);
+        if (!path) {
+          return nothing;
+        }
+        
+        return this._renderNeedle(needleSlot, path, true);
+      })}
+    `;
   }
 
   private _renderNeedle(
@@ -149,15 +177,16 @@ export class ModernCircularGaugeElement extends LitElement {
     path: string,
     border = false
   ): TemplateResult {
+    if (!slot.value) return svg``;
     const radius = slot.config.show_gauge == "outer" ? this.slotConfig.get('primary')?.config.gauge_radius ?? RADIUS_MAP['primary'] : slot.config.gauge_radius ?? RADIUS_MAP[slot.name];
     if (slot.config.needle_config?.type === "default" || !slot.config.needle_config?.type) {
-      if (slot.config.show_gauge == "outer") {
-        const current = strokeDashArc(slot.value ?? 0, slot.value ?? 0, slot.min ?? DEFAULT_MIN, slot.max ?? DEFAULT_MAX, radius, this._maxAngle, undefined, undefined, slot.config.inverted_mode);
-        return renderPath(border ? "dot border" : "dot", path, current, styleMap({ "opacity": slot.config.gauge_foreground_style?.opacity ?? 1, "stroke-width": slot.config.gauge_foreground_style?.width, "stroke": border ? undefined : computeCssColor(slot.config.gauge_foreground_style?.color ?? "") }));
-      } else {
+      // if (slot.config.show_gauge == "outer") {
+      //   const current = strokeDashArc(slot.value ?? 0, slot.value ?? 0, slot.min ?? DEFAULT_MIN, slot.max ?? DEFAULT_MAX, radius, this._maxAngle, undefined, undefined, slot.config.inverted_mode);
+      //   return renderPath(border ? "dot border" : "dot", path, current, styleMap({ "opacity": slot.config.gauge_foreground_style?.opacity ?? 1, "stroke-width": slot.config.gauge_foreground_style?.width, "stroke": border ? undefined : computeCssColor(slot.config.gauge_foreground_style?.color ?? "") }));
+      // } else {
         const needleStrokeDash = strokeDashArc(
-          slot.value ?? 0,
-          slot.value ?? 0,
+          slot.value,
+          slot.value,
           slot.min ?? DEFAULT_MIN,
           slot.max ?? DEFAULT_MAX,
           radius,
@@ -169,15 +198,15 @@ export class ModernCircularGaugeElement extends LitElement {
         const cls = border ? "needle-border" : "needle";
         const extra = border ? styleMap({ stroke: "black", "--gauge-needle-width": slot.config.needle_config?.border_width }) : undefined;
         return renderPath(cls, path, needleStrokeDash, extra);
-      }
+      // }
     }
 
-    if (slot.config.show_gauge == "outer" && border) {
-      return svg``;
-    }
+    // if (slot.config.show_gauge == "outer" && border) {
+    //   return svg``;
+    // }
 
     const needleAngle = getAngle(
-      slot.value ?? 0,
+      slot.value,
       slot.min ?? DEFAULT_MIN,
       slot.max ?? DEFAULT_MAX,
       this._maxAngle,
