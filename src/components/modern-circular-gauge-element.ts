@@ -268,7 +268,7 @@ export class ModernCircularGaugeElement extends LitElement {
 
     .arc.current {
       stroke: var(--gauge-color);
-      transition: all 1s ease 0s;
+      transition: stroke-dasharray 1s ease 0s, stroke-dashoffset 1s ease 0s, stroke 1s ease;
     }
 
     .secondary {
@@ -297,7 +297,7 @@ export class ModernCircularGaugeElement extends LitElement {
       stroke-linecap: round;
       stroke-width: var(--gauge-stroke-width);
       stroke: var(--gauge-color);
-      transition: all 1s ease 0s;
+      transition: stroke-dasharray 1s ease 0s, stroke-dashoffset 1s ease 0s, stroke 1s ease;
     }
 
     .needle-path-group {
@@ -350,7 +350,7 @@ export class ModernCircularGaugeElement extends LitElement {
       fill: none;
       stroke-linecap: round;
       stroke-width: calc((var(--gauge-stroke-width) + var(--gauge-needle-width)) * 1px);
-      transition: all 1s ease 0s, stroke 0.3s ease-out;
+      transition: stroke-dasharray 1s ease 0s, stroke-dashoffset 1s ease 0s, stroke 1s ease;
     }
     
     .dot {
@@ -358,7 +358,7 @@ export class ModernCircularGaugeElement extends LitElement {
       stroke-linecap: round;
       stroke-width: calc(var(--gauge-stroke-width) * 0.5px);
       stroke: var(--primary-text-color);
-      transition: all 1s ease 0s;
+      transition: stroke-dasharray 1s ease 0s, stroke-dashoffset 1s ease 0s, stroke 1s ease;
     }
 
     .dot.border {
