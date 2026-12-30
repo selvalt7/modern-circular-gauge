@@ -86,7 +86,7 @@ export interface GaugeSlot {
   max?: number;
   segments?: SegmentsConfig[];
   disableBackground?: boolean;
-  error?: boolean;
+  error?: "blank" | "missing" | "unavailable" | "nan";
   isTimerOrTimestamp?: boolean;
 }
 
