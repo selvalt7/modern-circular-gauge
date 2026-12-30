@@ -574,8 +574,7 @@ export class ModernCircularGauge extends LitElement {
       </div>
       ` : nothing}
       <div
-        class="container${classMap({ "dual-gauge": (typeof this._config.secondary != "string" && this._config.secondary?.show_gauge == "inner") || (typeof this._config.tertiary != "string" && this._config.tertiary?.show_gauge == "inner"),
-          "half-gauge": this._config.gauge_type == "half", "full-gauge": this._config.gauge_type == "full" })}"
+        class="container${classMap({ "half-gauge": this._config.gauge_type == "half", "full-gauge": this._config.gauge_type == "full" })}"
         style=${styleMap({ "--full-gauge-padding": this._config.show_header ? undefined : "0",
           "--gauge-color": this._config.gauge_foreground_style?.color && this._config.gauge_foreground_style?.color != "adaptive" ? computeCssColor(this._config.gauge_foreground_style?.color) : computeSegments(numberState, segments, this._config.smooth_segments, this) })}
       >
@@ -584,8 +583,6 @@ export class ModernCircularGauge extends LitElement {
             .slotConfig=${slotMap}
             .gaugeType=${this._config.gauge_type}
             .rotateGauge=${this._config.rotate_gauge}
-            .linePadding=${this._config.combine_gauges && this._config.gauge_type === "full" ? 7.5 : 0}
-            .lineOffset=${this._config.combine_gauges && this._config.gauge_type === "full" ?  3.25 : 0}
           ></modern-circular-gauge-element>
         </div>
         ${this._config.show_graph ? this._renderGraph() : nothing}
@@ -653,7 +650,7 @@ export class ModernCircularGauge extends LitElement {
         </p>
       </div>
       <div class=${classMap({ "icon-center": iconCenter, "container": true, "half-gauge": this._config?.gauge_type == "half", "full-gauge": this._config?.gauge_type == "full" })}>
-        <modern-circular-gauge-element 
+        <modern-circular-gauge-element
           .gaugeType=${this._config?.gauge_type}
           .radius=${this._config?.gauge_radius ?? RADIUS}
           error
@@ -1306,81 +1303,6 @@ export class ModernCircularGauge extends LitElement {
       left: 0;
       right: 0;
       padding: inherit;
-    }
-
-    svg {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-    g {
-      fill: none;
-    }
-    .arc {
-      fill: none;
-      stroke-linecap: round;
-      stroke-width: var(--gauge-stroke-width);
-    }
-
-    .arc.clear {
-      stroke: var(--primary-background-color);
-    }
-
-    .arc.current {
-      stroke: var(--gauge-color);
-      transition: all 1s ease 0s;
-    }
-
-    .segment {
-      fill: none;
-      stroke-width: var(--gauge-stroke-width);
-      filter: brightness(100%);
-    }
-
-    .segments {
-      opacity: 0.35;
-    }
-
-    .needle {
-      fill: none;
-      stroke-linecap: round;
-      stroke-width: var(--gauge-stroke-width);
-      stroke: var(--gauge-color);
-      transition: all 1s ease 0s;
-    }
-
-    .needle-border {
-      fill: none;
-      stroke-linecap: round;
-      stroke-width: calc((var(--gauge-stroke-width) + 4) * 1px);
-      stroke: var(--card-background-color);
-      transition: all 1s ease 0s, stroke 0.3s ease-out;
-    }
-
-    .secondary {
-      --gauge-color: var(--gauge-secondary-color);
-    }
-
-    .tertiary {
-      --gauge-color: var(--gauge-tertiary-color);
-    }
-
-    .dual-gauge modern-circular-gauge-element {
-      --gauge-stroke-width: 4;
-      --gauge-default-stroke-width: 4;
-    }
-
-    .dot {
-      fill: none;
-      stroke-linecap: round;
-      stroke-width: calc(var(--gauge-stroke-width) * 0.5px);
-      stroke: var(--primary-text-color);
-      transition: all 1s ease 0s;
-    }
-
-    .dot.border {
-      stroke: var(--gauge-color);
-      stroke-width: var(--gauge-stroke-width);
     }
     `;
   }

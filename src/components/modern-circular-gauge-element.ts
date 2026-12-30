@@ -19,10 +19,6 @@ export class ModernCircularGaugeElement extends LitElement {
 
   @property({ type: Boolean }) public error = false;
 
-  @property({ type: Number }) public linePadding = 0;
-
-  @property({ type: Number }) public lineOffset = 0;
-
   @state() private _updated = false;
 
   @state() private _paths?: Map<EntityNames, string> = new Map<EntityNames, string>();
@@ -35,19 +31,26 @@ export class ModernCircularGaugeElement extends LitElement {
     super.connectedCallback();
     if (!this._updated) {
       this._maxAngle = GAUGE_TYPE_ANGLES[this.gaugeType] ?? MAX_ANGLE;
-      this.slotConfig.forEach((slot) => {
-        if (slot) {
-          const path = svgArc({
-            x: 0,
-            y: 0,
-            start: 0,
-            end: this._maxAngle,
-            r: slot.config.show_gauge == "outer" ? this.slotConfig.get('primary')?.config.gauge_radius ?? RADIUS_MAP['primary'] : slot.config.gauge_radius ?? RADIUS_MAP[slot.name],
-          });
+      if (this.error) {
+        this._paths?.set("primary", svgArc({ x: 0, y: 0, start: 0, end: this._maxAngle, r: this.slotConfig.get('primary')?.config?.gauge_radius ?? RADIUS_MAP['primary'] }));
+      } else {
+        this.slotConfig.forEach((slot) => {
+          if (slot) {
+            const targetRadius = slot.name === "primary" ? this.slotConfig.get('primary')?.config?.gauge_radius ?? RADIUS_MAP['primary'] : slot.config.show_gauge == "outer" ?
+              this.slotConfig.get('primary')?.config.gauge_radius ?? RADIUS_MAP['primary'] :
+              slot.config.gauge_radius ?? RADIUS_MAP[slot.name]
+            const path = svgArc({
+              x: 0,
+              y: 0,
+              start: 0,
+              end: this._maxAngle,
+              r: targetRadius,
+            });
 
-          this._paths?.set(slot.name, path);
-        }
-      });
+            this._paths?.set(slot.name, path);
+          }
+        });
+      }
       this._rotateAngle = (360 - this._maxAngle / 2 - 90) + (this.gaugeType == "full" && this.rotateGauge ? 180 : 0);
       this._updated = true;
     }
@@ -58,10 +61,22 @@ export class ModernCircularGaugeElement extends LitElement {
     //   return nothing;
     // }
 
+    if (this.error) {
+      return html`
+      <svg viewBox="-50 ${this.gaugeType == "half" ? 0 : -50} 100 ${this.gaugeType == "half" ? 50 : 100}" preserveAspectRatio="xMidYMid"
+        overflow="visible"
+        style=${styleMap({ "transform": `rotate(${this._rotateAngle}deg)` })}>
+        <g>
+          ${renderPath("arc clear", this._paths?.get('primary') ?? '')}
+        </g>
+      </svg>`;
+    }
+
     return html`
     <svg viewBox="-50 ${this.gaugeType == "half" ? 0 : -50} 100 ${this.gaugeType == "half" ? 50 : 100}" preserveAspectRatio="xMidYMid"
       overflow="visible"
       style=${styleMap({ "transform": `rotate(${this._rotateAngle}deg)` })}
+      class=${classMap({ "dual-gauge": this._isDualGauge()})}
     >
       ${Array.from(this.slotConfig).map(([_, slot]) => slot ? this._renderGauge(slot) : nothing)}
     </svg>
@@ -75,7 +90,7 @@ export class ModernCircularGaugeElement extends LitElement {
 
     const path = this._paths?.get(slot.name)!;
 
-    const value = slot.value ?? 0;
+    const value = slot.value;
 
     if (slot.config.show_gauge == "outer") {
       if (slot.error || !value) {
@@ -88,7 +103,7 @@ export class ModernCircularGaugeElement extends LitElement {
         ${this._renderNeedle(slot, path, false)}
       </g>
       `
-    } else {
+    } else if (slot.name === "primary" || slot.config.show_gauge == "inner") {
       if (slot.error || !value) {
         return svg`
         <g>
@@ -102,7 +117,7 @@ export class ModernCircularGaugeElement extends LitElement {
       const max = flipGauge ? slotMin : slotMax;
       
       const radius = slot.config.gauge_radius ?? RADIUS_MAP[slot.name];
-      const current = slot.config.needle ? undefined : currentDashArc(value * (flipGauge ? -1.0 : 1.0), min, max, radius, (slot.config.start_from_zero || flipGauge), this._maxAngle, this.linePadding, this.lineOffset, slot.config.inverted_mode);
+      const current = slot.config.needle ? undefined : currentDashArc(value * (flipGauge ? -1.0 : 1.0), min, max, radius, (slot.config.start_from_zero || flipGauge), this._maxAngle, undefined, undefined, slot.config.inverted_mode);
       const needle = slot.config.needle ? strokeDashArc(value, value, min, max, radius, this._maxAngle, undefined, undefined, slot.config.inverted_mode) : undefined;
       
       return svg`
@@ -147,6 +162,7 @@ export class ModernCircularGaugeElement extends LitElement {
       </g>
       `;
     }
+    return svg``;
   }
 
   private _renderOuterNeedleBorder(slot: GaugeSlot): TemplateResult {
@@ -238,6 +254,10 @@ export class ModernCircularGaugeElement extends LitElement {
     return NEEDLE_PATHS[slot.config.needle_config?.type] || "";
   }
 
+  private _isDualGauge(): boolean {
+    return (this.slotConfig.has("secondary") && this.slotConfig.get("secondary")?.config.show_gauge == "inner") || (this.slotConfig.has("tertiary") && this.slotConfig.get("tertiary")?.config.show_gauge == "inner");
+  }
+
   static get styles() {
     return css`
     :host {
@@ -277,6 +297,11 @@ export class ModernCircularGaugeElement extends LitElement {
 
     .tertiary {
       --gauge-color: var(--gauge-tertiary-color);
+    }
+
+    .dual-gauge {
+      --gauge-stroke-width: 4;
+      --gauge-default-stroke-width: 4;
     }
 
     .segment {
