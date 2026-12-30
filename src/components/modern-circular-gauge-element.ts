@@ -16,6 +16,8 @@ export class ModernCircularGaugeElement extends LitElement {
   @property({ type: String }) public gaugeType: GaugeType = "standard";
 
   @property({ type: Boolean }) public rotateGauge = false;
+  
+  @property({ type: Boolean }) public combineGauges = false;
 
   @property({ type: Boolean }) public error = false;
 
@@ -88,6 +90,10 @@ export class ModernCircularGaugeElement extends LitElement {
       return svg``;
     }
 
+    if (this.combineGauges && slot.name === 'tertiary') {
+      return svg``;
+    }
+
     const path = this._paths?.get(slot.name)!;
 
     const value = slot.value;
@@ -103,21 +109,24 @@ export class ModernCircularGaugeElement extends LitElement {
         ${this._renderNeedle(slot, path, false)}
       </g>
       `
-    } else if (slot.name === "primary" || slot.config.show_gauge == "inner") {
+    } else if (slot.name === "primary" || slot.config.show_gauge == "inner" || this.combineGauges) {
       if (slot.error || !value) {
         return svg`
         <g>
           ${!slot.disableBackground ? renderPath("arc clear", path) : nothing}
         </g>`;
       }
-      const flipGauge = false; // TODO: Add support for combine mode
+      const flipGauge = this.combineGauges && slot.name === "secondary"; // TODO: Add support for combine mode
       const slotMin = slot.min ?? DEFAULT_MIN;
       const slotMax = slot.max ?? DEFAULT_MAX;
       const min = flipGauge ? -slotMax : slotMin;
       const max = flipGauge ? slotMin : slotMax;
+      const linePadding = this.combineGauges ? 7.5 : 0;
+      const lineOffset = this.combineGauges ? 3.25 : 0;
+      const disableBackground = slot.disableBackground || (this.combineGauges && slot.name === "secondary");
       
       const radius = this._getGaugeRadius(slot);
-      const current = slot.config.needle ? undefined : currentDashArc(value * (flipGauge ? -1.0 : 1.0), min, max, radius, (slot.config.start_from_zero || flipGauge), this._maxAngle, undefined, undefined, slot.config.inverted_mode);
+      const current = slot.config.needle ? undefined : currentDashArc(value * (flipGauge ? -1.0 : 1.0), min, max, radius, (slot.config.start_from_zero || flipGauge), this._maxAngle, linePadding, lineOffset, slot.config.inverted_mode);
       const needle = slot.config.needle ? strokeDashArc(value, value, min, max, radius, this._maxAngle, undefined, undefined, slot.config.inverted_mode) : undefined;
       
       return svg`
@@ -129,7 +138,7 @@ export class ModernCircularGaugeElement extends LitElement {
             ${slot.config.needle ? this._renderNeedle(slot, path, true) : nothing}
             ${this._renderOuterNeedleBorder(slot)}
           </mask>
-          ${!slot.disableBackground ? svg`
+          ${!disableBackground ? svg`
           <mask id=${`${slot.name}-gradient-path`}>
             ${renderPath("arc", path, undefined, styleMap({ "stroke": "white", "stroke-width": slot.config.gauge_background_style?.width || undefined }))}
           </mask>
@@ -138,7 +147,7 @@ export class ModernCircularGaugeElement extends LitElement {
             ${current ? renderPath("arc current", path, current, styleMap({ "stroke": "white", "visibility": value <= min && min >= 0 ? "hidden" : "visible" })) : nothing}
           </mask>
         </defs>
-        ${!slot.disableBackground ? svg`
+        ${!disableBackground ? svg`
         <g class="background" mask=${`url(#${slot.name}-needle-border-mask)`} style=${styleMap({ "opacity": slot.config.gauge_background_style?.opacity,
           "--gauge-stroke-width": slot.config.gauge_background_style?.width || undefined })}>
           ${slot.segments && (needle || slot.config.gauge_background_style?.color == "adaptive") ? svg`
@@ -259,13 +268,14 @@ export class ModernCircularGaugeElement extends LitElement {
   }
 
   private _getGaugeRadius(slot: GaugeSlot): number {
+    const primarySlot = this.slotConfig.get("primary");
     const secondarySlot = this.slotConfig.get("secondary");
     const secondaryInner = secondarySlot && secondarySlot.config.show_gauge == "inner";
 
     if (slot.name === "tertiary") {
       return slot.config.gauge_radius ?? (secondaryInner ? RADIUS_MAP["tertiary"] : RADIUS_MAP["secondary"]);
     }
-    return slot.config.gauge_radius ?? RADIUS_MAP[slot.name];
+    return this.combineGauges ? primarySlot?.config.gauge_radius ?? RADIUS_MAP["primary"] : slot.config.gauge_radius ?? RADIUS_MAP[slot.name];
   }
 
   static get styles() {

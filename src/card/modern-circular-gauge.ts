@@ -583,6 +583,7 @@ export class ModernCircularGauge extends LitElement {
             .slotConfig=${slotMap}
             .gaugeType=${this._config.gauge_type}
             .rotateGauge=${this._config.rotate_gauge}
+            .combineGauges=${this._config.combine_gauges && this._config.gauge_type === "full"}
           ></modern-circular-gauge-element>
         </div>
         ${this._config.show_graph ? this._renderGraph() : nothing}
@@ -1294,6 +1295,14 @@ export class ModernCircularGauge extends LitElement {
 
     .full-gauge modern-circular-gauge-element.secondary, .full-gauge modern-circular-gauge-element.tertiary {
       padding: var(--full-gauge-padding);
+    }
+
+    .secondary {
+      --gauge-color: var(--gauge-secondary-color);
+    }
+
+    .tertiary {
+      --gauge-color: var(--gauge-tertiary-color);
     }
 
     .icon-container {
