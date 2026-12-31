@@ -31,6 +31,7 @@ import { parseNumericValue } from "../utils/entity-state-processor";
 import { ModernCircularGaugeState } from "../components/modern-circular-gauge-state";
 import { computeEntityName, entityNamesChanged } from "../entity-name";
 import { TemplateController } from "../utils/template-controller";
+import { graphConfigsEqual } from "../utils/graph";
 
 const SLOT_TEMPLATE_KEYS = {
   primary: {
@@ -90,6 +91,8 @@ export class ModernCircularGauge extends LitElement {
   private _isTimerOrTimestamp: boolean = false;
 
   private _interval?: any;
+
+  private _graphConfig?: MCGGraphConfig;
 
   public static async getConfigElement(): Promise<HTMLElement> {
     await import("./mcg-editor");
@@ -720,11 +723,31 @@ export class ModernCircularGauge extends LitElement {
       return html``;
     }
 
-    let graphConfig: MCGGraphConfig = { entitys: new Map(), hours_to_show: this._config?.graph_hours_to_show,
+    return html`
+    <modern-circular-gauge-graph
+      .hass=${this.hass}
+      .config=${this._getGraphConfig()}
+    ></modern-circular-gauge-graph>
+    `;
+  }
+
+  private _getGraphConfig(): MCGGraphConfig {
+    const graphConfig = this._buildGraphConfig();
+    if (this._graphConfig && graphConfigsEqual(this._graphConfig, graphConfig)) {
+      return this._graphConfig;
+    }
+    this._graphConfig = graphConfig;
+    return graphConfig;
+  }
+
+  private _buildGraphConfig(): MCGGraphConfig {
+    const graphConfig: MCGGraphConfig = {
+      entitys: new Map(),
+      hours_to_show: this._config?.graph_hours_to_show,
       smooth_segments: this._config?.smooth_segments ?? false,
-      points_per_hour: this._config?.graph_points_per_hour
+      points_per_hour: this._config?.graph_points_per_hour,
     };
-    
+
     if (this._config?.show_in_graph ?? true) {
       graphConfig.entitys?.set("primary", { entity: this._config?.entity ?? "",
         min: parseNumericValue(this._templateResults?.min?.result ?? this._config?.min) ?? DEFAULT_MIN,
@@ -755,12 +778,8 @@ export class ModernCircularGauge extends LitElement {
         });
       }
     }
-    return html`
-    <modern-circular-gauge-graph
-      .hass=${this.hass}
-      .config=${graphConfig}
-    ></modern-circular-gauge-graph>
-    `;
+
+    return graphConfig;
   }
 
   private _calcStateMargin(): number {

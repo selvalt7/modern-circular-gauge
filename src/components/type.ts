@@ -18,7 +18,7 @@ export interface HaFormMCGTemplateSchema extends HaFormBaseSchema {
   schema?: readonly any[] | any;
 }
 
-interface MCGGraphEntity {
+export interface MCGGraphEntity {
   entity: string;
   min: number;
   max: number;
