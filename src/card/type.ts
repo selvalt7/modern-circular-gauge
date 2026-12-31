@@ -8,6 +8,12 @@ export interface SegmentsConfig {
   label?: string;
 }
 
+export interface TicksConfig {
+  show?: boolean;
+  major?: number;
+  minor?: number;
+}
+
 export interface BaseEntityConfig {
   entity?: string;
   attribute?: string;
@@ -38,6 +44,7 @@ export interface BaseEntityConfig {
   gauge_foreground_style?: GaugeElementConfig;
   adaptive_state_color?: boolean;
   adaptive_label_color?: boolean;
+  ticks?: TicksConfig;
   segments?: SegmentsConfig[];
   time_format?: "compact" | "minutes" | "digital";
   state_format?: "default" | "direction" | "percentage";

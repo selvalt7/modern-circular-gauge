@@ -4,7 +4,7 @@ import { DEFAULT_MAX, DEFAULT_MIN, GAUGE_TYPE_ANGLES, MAX_ANGLE, RADIUS_MAP } fr
 import { GaugeElementConfig, GaugeSlot, GaugeType, NeedleConfig, NeedleType, SegmentsConfig, EntityNames } from "../card/type";
 import { styleMap } from "lit/directives/style-map.js";
 import { ifDefined } from "lit/directives/if-defined.js";
-import { svgArc, renderPath, currentDashArc, strokeDashArc, renderColorSegments, computeSegments, getAngle, renderPathNeedle } from "../utils/gauge";
+import { svgArc, renderPath, currentDashArc, strokeDashArc, renderColorSegments, computeSegments, getAngle, renderPathNeedle, computeGaugeTicks } from "../utils/gauge";
 import { computeCssColor } from "../ha/common/color/compute-color";
 import { classMap } from "lit/directives/class-map.js";
 import { NEEDLE_PATHS } from "./const";
@@ -168,10 +168,30 @@ export class ModernCircularGaugeElement extends LitElement {
         </g>`
         : nothing}
         ${slot.config.needle ? this._renderNeedle(slot, path) : nothing}
+        ${this._renderGaugeTicks(slot)}
       </g>
       `;
     }
     return svg``;
+  }
+
+  private _renderGaugeTicks(slot: GaugeSlot): TemplateResult {
+    if (slot.name !== "primary" || !slot.config.ticks?.show) return svg``; // For debugging purposes, only render ticks for primary gauge for now
+
+    const slotMin = slot.min ?? DEFAULT_MIN;
+    const slotMax = slot.max ?? DEFAULT_MAX;
+    const angle = this._maxAngle > 350 ? 360 : this._maxAngle;
+
+    const ticks = computeGaugeTicks(slotMin, slotMax, slot.config.ticks?.major ?? 10, this._getGaugeRadius(slot), angle, slot.config.gauge_foreground_style?.width ?? 6, slot.config.inverted_mode);
+    return svg`
+    <g class="ticks">
+    ${ticks.map((tick) => {
+      return svg`
+        <line class=${tick.type} x1=${tick.x1} y1=${tick.y1} x2=${tick.x2} y2=${tick.y2} />
+      `;
+    })}
+    </g>
+    `;
   }
 
   private _renderOuterNeedleBorder(slot: GaugeSlot): TemplateResult {
@@ -396,6 +416,19 @@ export class ModernCircularGaugeElement extends LitElement {
       stroke-linecap: round;
       stroke-width: calc((var(--gauge-stroke-width) + var(--gauge-needle-width)) * 1px);
       transition: stroke-dasharray 1s ease 0s, stroke-dashoffset 1s ease 0s, stroke 1s ease;
+    }
+
+    .ticks line {
+      stroke: var(--primary-text-color);
+      stroke-linecap: round;
+    }
+
+    .ticks line.major {
+      stroke-width: calc(var(--gauge-stroke-width) * 0.25px);
+    }
+
+    .ticks line.minor {
+      stroke-width: calc(var(--gauge-stroke-width) * 0.1px);
     }
     
     .dot {

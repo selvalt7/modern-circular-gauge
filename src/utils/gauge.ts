@@ -116,6 +116,62 @@ export const currentDashArc = (value: number, min: number, max: number, radius: 
   }
 }
 
+type GaugeTick = {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  label: string | undefined;
+  type?: "major" | "minor";
+};
+
+export function computeGaugeTicks(min: number, max: number, ticksNum: number, radius: number, maxAngle: number = MAX_ANGLE, strokeWidth: number, invertedMode?: boolean): GaugeTick[] {
+  const rInner = radius - strokeWidth;
+  const rOuter = radius - strokeWidth / 4;
+  const ticks: GaugeTick[] = [];
+
+  const intervals = ticksNum - 1;
+  const negativeSpan = 0 - min;
+  const positiveSpan = max - 0;
+  let negativeIntervals = Math.round(intervals * negativeSpan / (negativeSpan + positiveSpan));
+  negativeIntervals = Math.min(intervals - 1, Math.max(1, negativeIntervals));
+  const positiveIntervals = intervals - negativeIntervals;
+  
+  for (let i = 0; i <= negativeIntervals; i++) {
+    const angle = getAngle(min + negativeSpan * i / negativeIntervals, min, max, maxAngle, invertedMode);
+    const rad = toRadian(angle);
+    const x1 = rInner * Math.cos(rad);
+    const y1 = rInner * Math.sin(rad);
+    const x2 = rOuter * Math.cos(rad);
+    const y2 = rOuter * Math.sin(rad);
+    ticks.push({ x1, y1, x2, y2, label: undefined, type: "major" });
+  }
+
+  for (let i = 1; i <= positiveIntervals; i++) {
+    const angle = getAngle(positiveSpan * i / positiveIntervals, min, max, maxAngle, invertedMode);
+    const rad = toRadian(angle);
+    const x1 = rInner * Math.cos(rad);
+    const y1 = rInner * Math.sin(rad);
+    const x2 = rOuter * Math.cos(rad);
+    const y2 = rOuter * Math.sin(rad);
+    ticks.push({ x1, y1, x2, y2, label: undefined, type: "major" });
+  }
+
+  // const minorTickes = 4;
+  // const minorStep = step / (minorTickes + 1);
+  // for (let i = min; i <= max; i += minorStep) {
+  //   const angle = getAngle(i, min, max, maxAngle, invertedMode);
+  //   const rad = toRadian(angle);
+  //   const x1 = rInner * Math.cos(rad);
+  //   const y1 = rInner * Math.sin(rad);
+  //   const x2 = rOuter * Math.cos(rad);
+  //   const y2 = rOuter * Math.sin(rad);
+  //   ticks.push({ x1, y1, x2, y2, label: undefined, type: "minor" });
+  // }
+
+  return ticks;
+}
+
 export function renderPath(pathClass: DirectiveResult<typeof ClassMapDirective>, d: string, strokeDash: [string, string] | undefined = undefined, style: DirectiveResult<typeof StyleMapDirective> | undefined = undefined): TemplateResult {
   return svg`
     <path
