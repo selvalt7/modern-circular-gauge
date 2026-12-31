@@ -52,11 +52,33 @@ export class ModernCircularGaugeState extends LitElement {
 
   @state() private _updated = false;
 
+  private _scaleCacheKey?: string;
+
+  private _appliedTransform: string | null = null;
+
+  private _fontsListener?: () => void;
+
   connectedCallback(): void {
     super.connectedCallback();
+    this._fontsListener = () => {
+      this._scaleCacheKey = undefined;
+      if (this._updated) {
+        this._scaleText();
+      }
+    };
+    document.fonts?.addEventListener("loadingdone", this._fontsListener);
+    document.fonts?.ready.then(() => {
+      if (this.isConnected) {
+        this._fontsListener?.();
+      }
+    });
   }
 
   disconnectedCallback(): void {
+    if (this._fontsListener) {
+      document.fonts?.removeEventListener("loadingdone", this._fontsListener);
+      this._fontsListener = undefined;
+    }
     super.disconnectedCallback();
   }
 
@@ -73,25 +95,62 @@ export class ModernCircularGaugeState extends LitElement {
     this._scaleText();
   }
 
+  private _scaleCacheKeyFor(svgText: SVGTextElement): string {
+    const valueStyle = getComputedStyle(svgText);
+    const unit = svgText.querySelector(".unit");
+    const unitStyle = unit ? getComputedStyle(unit) : undefined;
+    return [
+      svgText.textContent ?? "",
+      unit?.getAttribute("dx") ?? "",
+      unit?.getAttribute("dy") ?? "",
+      this.stateMargin,
+      this.horizontalOffset ?? 0,
+      this.verticalOffset ?? 0,
+      this.small ? "1" : "0",
+      this.showUnit ? "1" : "0",
+      this.unitSuperscript === undefined ? "" : this.unitSuperscript ? "1" : "0",
+      valueStyle.fontSize,
+      valueStyle.fontFamily,
+      valueStyle.fontWeight,
+      valueStyle.letterSpacing,
+      unitStyle?.fontSize ?? "",
+    ].join("\0");
+  }
+
   private _scaleText() {
-    const svgRoot = this.shadowRoot!.querySelector(".state")!;
-    if (!svgRoot) {
+    const svgRoot = this.shadowRoot?.querySelector(".state");
+    const svgText = svgRoot?.querySelector("text.value");
+    if (!(svgText instanceof SVGTextElement)) {
+      this._scaleCacheKey = undefined;
+      this._appliedTransform = null;
       return;
     }
-    const svgText = svgRoot.querySelector("text")!;
+
+    const cacheKey = this._scaleCacheKeyFor(svgText);
+    if (cacheKey === this._scaleCacheKey && svgText.getAttribute("transform") === this._appliedTransform) {
+      return;
+    }
+
+    // Measure the unscaled text. A leftover transform can change getBBox()
+    // results across browsers and cause the fit scale to drift on later updates.
+    if (svgText.hasAttribute("transform")) {
+      svgText.removeAttribute("transform");
+    }
+
     const bbox = svgText.getBBox();
     const maxWidth = Math.abs(this.stateMargin * ((this.horizontalOffset ?? 0) == 0 ? 1.0 : 0.5)) - Math.abs((this.verticalOffset ?? 0) * 0.5);
 
+    let transform: string | null = null;
     if (bbox.width > maxWidth) {
       const scale = maxWidth / bbox.width;
-      if (this.verticalOffset) {
-        svgText.setAttribute("transform", `translate(0 ${this.verticalOffset}) scale(${scale}) translate(0 ${-this.verticalOffset})`);
-      } else {
-        svgText.setAttribute("transform", `scale(${scale})`);
-      }
-    } else {
-      svgText.removeAttribute("transform");
+      transform = this.verticalOffset
+        ? `translate(0 ${this.verticalOffset}) scale(${scale}) translate(0 ${-this.verticalOffset})`
+        : `scale(${scale})`;
+      svgText.setAttribute("transform", transform);
     }
+
+    this._scaleCacheKey = cacheKey;
+    this._appliedTransform = transform;
   }
 
   protected render() {
