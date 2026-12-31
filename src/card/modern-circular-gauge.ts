@@ -4,7 +4,7 @@ import { ActionHandlerEvent } from "../ha/data/lovelace";
 import { hasAction } from "../ha/panels/lovelace/common/has-action";
 import { computeSegments } from "../utils/gauge";
 import { registerCustomCard } from "../utils/custom-cards";
-import type { EntityNames, GaugeElementConfig, ModernCircularGaugeConfig, SecondaryEntity, SegmentsConfig, TertiaryEntity } from "./type";
+import type { BaseEntityConfig, EntityNames, GaugeElementConfig, GaugeSlot, ModernCircularGaugeConfig, SecondaryEntity, SegmentsConfig, TertiaryEntity } from "./type";
 import { LovelaceLayoutOptions, LovelaceGridOptions } from "../ha/data/lovelace";
 import { handleAction } from "../ha/handle-action";
 import { HomeAssistant } from "../ha/types";
@@ -338,36 +338,56 @@ export class ModernCircularGauge extends LitElement {
     return combinedStates;
   }
 
-  protected render(): TemplateResult {
-    if (!this.hass || !this._config) {
-      return html``;
+  private _resolveSlot(slotName: EntityNames): GaugeSlot | undefined {
+    if (!this._config) {
+      return undefined;
     }
 
-    this._buildEntityStates();
+    const slotConfig = this._getSlotConfig(slotName);
 
-    const stateObj = this._getEntityStateObj("primary");
-    const entityState = this._getEntityState("primary", this._config.attribute);
-    const templatedState = this._templateResults?.entity?.result;
-    const isPrimaryTemplate = isTemplate(this._config.entity);
+    if (!slotConfig) {
+      return undefined;
+    }
+
+    if (!slotConfig.entity) {
+      return undefined;
+    }
+
+    const stateObj = this._getEntityStateObj(slotName);
+    const entityState = this._getEntityState(slotName, slotConfig.attribute);
+    const templatedState = this._slotTemplate(slotName, "entity");
+    const isEntityTemplate = isTemplate(slotConfig.entity);
 
     if (!stateObj && templatedState === undefined) {
-      if (isPrimaryTemplate) {
-        return this._renderWarning();
+      let error: "missing" | "blank" = "missing";
+
+      if (isEntityTemplate) {
+        error = "blank";
       } else {
-        return this._renderWarning(this._config.entity, undefined, undefined, "mdi:help");
+        error = "missing";
+      }
+      return {
+        name: slotName,
+        className: slotName,
+        config: slotConfig,
+        error: error,
       }
     }
-    
-    const icon = this._templateResults?.icon?.result ?? this._config.icon;
-    
-    if (stateObj?.state === "unavailable") {
-      return this._renderWarning(this._templateResults?.name?.result ?? (typeof this._config.name === "string" ? (isTemplate(String(this._config.name)) ? "" : this._config.name) : computeEntityName(this.hass, stateObj, this._config.name)), this.hass.localize("state.default.unavailable"), stateObj, icon);
+
+    if (stateObj && stateObj?.state === "unavailable") {
+      return {
+        name: slotName,
+        className: slotName,
+        config: slotConfig,
+        stateObj: stateObj,
+        error: "unavailable",
+      };
     }
-    
+
     const domain = computeStateDomain(stateObj!);
     let secondsUntil: number | undefined;
 
-    if ((!isPrimaryTemplate && stateObj?.attributes?.device_class === "timestamp") ||
+    if ((!isEntityTemplate && stateObj && stateObj?.attributes?.device_class === "timestamp") ||
       TIMESTAMP_STATE_DOMAINS.includes(domain)
     ) {
       secondsUntil = getTimestampRemainingSeconds(stateObj!);
@@ -388,16 +408,103 @@ export class ModernCircularGauge extends LitElement {
 
     const numberState = Number(templatedState ?? secondsUntil ?? entityState);
 
+    const stateOverride = 
+      this._config.combine_gauges && this._config.gauge_type === "full" 
+      ? this._getEntityStatesSum(true)
+      : (this._slotTemplate(slotName, "stateText") ?? (isTemplate(String(slotConfig.state_text)) ? "" : (slotConfig.state_text || undefined)));
+
     if (isNaN(numberState)) {
-      return this._renderWarning(this._templateResults?.name?.result ?? (typeof this._config.name === "string" ? (isTemplate(String(this._config.name)) ? "" : this._config.name) : computeEntityName(this.hass, stateObj, this._config.name)), "NaN", stateObj, icon);
+      return {
+        name: slotName,
+        className: slotName,
+        stateOverride: stateOverride,
+        config: slotConfig,
+        stateObj: stateObj,
+        error: "nan",
+      };
+    }
+    
+    const min = (slotConfig.show_gauge === "outer" ?
+      parseNumericValue(this._slotTemplate("primary", "min") ?? this._config.min) : 
+      parseNumericValue(this._slotTemplate(slotName, "min") ?? slotConfig.min)) ?? DEFAULT_MIN;
+    const max = (slotConfig.show_gauge === "outer" ?
+      parseNumericValue(this._slotTemplate("primary", "max") ?? this._config.max ?? calculatedMax) : 
+      parseNumericValue(this._slotTemplate(slotName, "max") ?? slotConfig.max ?? calculatedMax)) ?? DEFAULT_MAX;
+
+    const segments = (this._slotTemplate(slotName, "segments") as unknown as SegmentsConfig[]) ?? slotConfig.segments;
+    const segmentsLabel = this._getSegmentLabel(numberState, segments);
+
+    return {
+      name: slotName,
+      className: slotName,
+      config: slotConfig,
+      stateObj: stateObj,
+      value: numberState,
+      min: min,
+      max: max,
+      stateOverride: (segmentsLabel || stateOverride) ?? templatedState,
+      label: this._slotTemplate(slotName, "label") ?? (isTemplate(String(slotConfig.label)) ? "" : slotConfig.label),
+      segments: segments
+    }
+  }
+
+  private _getSlotConfig(slotName: EntityNames): BaseEntityConfig | undefined {
+    if (!this._config) {
+      return undefined;
     }
 
-    const attributes = stateObj?.attributes ?? undefined;
+    if (slotName === "primary") {
+      return this._config;
+    }
+
+    const slotConfig = this._config[slotName];
+
+    if (typeof slotConfig === "string") {
+      return { 
+        entity: slotConfig,
+        show_gauge: "none",
+      };
+    }
+
+    return slotConfig;
+  }
+
+  protected render(): TemplateResult {
+    if (!this.hass || !this._config) {
+      return html``;
+    }
+
+    this._buildEntityStates();
+
+    const primarySlot = this._resolveSlot("primary");
+
+    if (!primarySlot) {
+      return this._renderWarning(undefined, undefined, undefined, "mdi:exclamation");
+    }
+
+    const secondarySlot = this._resolveSlot("secondary");
+    const tertiarySlot = this._resolveSlot("tertiary");
+
+    const slotMap: Map<EntityNames, GaugeSlot | undefined> = new Map([["primary", primarySlot], ["secondary", secondarySlot?.config.show_gauge !== "none" ? secondarySlot : undefined], ["tertiary", tertiarySlot?.config.show_gauge !== "none" ? tertiarySlot : undefined]]);
+
+    const templatedState = this._templateResult("entity");
+    
+    const icon = this._templateResult("icon") ?? this._config.icon;
+
+    if (primarySlot?.error) {
+      switch (primarySlot.error) {
+        case "blank":
+          return this._renderWarning();
+        case "missing":
+          return this._renderWarning(primarySlot.config.entity, undefined, undefined, "mdi:help");
+        case "unavailable":
+          return this._renderWarning(this._templateResult("name") ?? (typeof this._config.name === "string" ? (isTemplate(String(this._config.name)) ? "" : this._config.name) : computeEntityName(this.hass, primarySlot.stateObj, this._config.name)), this.hass.localize("state.default.unavailable"), primarySlot.stateObj, icon)
+        case "nan":
+          return this._renderWarning(this._templateResult("name") ?? (typeof this._config.name === "string" ? (isTemplate(String(this._config.name)) ? "" : this._config.name) : computeEntityName(this.hass, primarySlot.stateObj, this._config.name)), "NaN", primarySlot.stateObj, icon);
+      }
+    }
 
     const unit = this._config.unit;
-
-    const min = parseNumericValue(this._templateResults?.min?.result ?? this._config.min) ?? DEFAULT_MIN;
-    const max = parseNumericValue(this._templateResults?.max?.result ?? this._config.max ?? calculatedMax) ?? DEFAULT_MAX;
 
     const stateOverride = 
       this._config.combine_gauges && this._config.gauge_type === "full" 
@@ -406,7 +513,7 @@ export class ModernCircularGauge extends LitElement {
 
     const iconCenter = !(this._config.show_state ?? false) && (this._config.show_icon ?? true);
     const segments = (this._templateResults?.segments?.result as unknown) as SegmentsConfig[] ?? this._config.segments;
-    const segmentsLabel = this._getSegmentLabel(numberState, segments);
+    const segmentsLabel = this._getSegmentLabel(primarySlot.value ?? 0, segments);
 
     const halfStateBig = this._config?.gauge_type == "half" && typeof this._config.secondary != "string" && this._config.secondary?.state_size == "big";
 
@@ -432,45 +539,22 @@ export class ModernCircularGauge extends LitElement {
       <div class="header" style=${styleMap({ "--gauge-header-font-size": this._config.header_font_size ? `${this._config.header_font_size}px` : undefined,
         "transform": this._config.header_offset ? `translate(0, ${this._config.header_offset}px)` : undefined })}>
         <p class="name">
-          ${this._templateResults?.name?.result ?? (typeof this._config.name === "string" ? (isTemplate(String(this._config.name)) ? "" : this._config.name) : computeEntityName(this.hass, stateObj, this._config.name))}
+          ${this._templateResults?.name?.result ?? (typeof this._config.name === "string" ? (isTemplate(String(this._config.name)) ? "" : this._config.name) : computeEntityName(this.hass, primarySlot.stateObj, this._config.name))}
         </p>
       </div>
       ` : nothing}
       <div
-        class="container${classMap({ "dual-gauge": (typeof this._config.secondary != "string" && this._config.secondary?.show_gauge == "inner") || (typeof this._config.tertiary != "string" && this._config.tertiary?.show_gauge == "inner"),
-          "half-gauge": this._config.gauge_type == "half", "full-gauge": this._config.gauge_type == "full" })}"
+        class="container${classMap({ "half-gauge": this._config.gauge_type == "half", "full-gauge": this._config.gauge_type == "full" })}"
         style=${styleMap({ "--full-gauge-padding": this._config.show_header ? undefined : "0",
-          "--gauge-color": this._config.gauge_foreground_style?.color && this._config.gauge_foreground_style?.color != "adaptive" ? computeCssColor(this._config.gauge_foreground_style?.color) : computeSegments(numberState, segments, this._config.smooth_segments, this) })}
+          "--gauge-color": this._config.gauge_foreground_style?.color && this._config.gauge_foreground_style?.color != "adaptive" ? computeCssColor(this._config.gauge_foreground_style?.color) : computeSegments(primarySlot.value ?? 0, segments, this._config.smooth_segments, this) })}
       >
         <div class="gauge-container">
           <modern-circular-gauge-element
-            .min=${min}
-            .max=${max}
-            .value=${numberState}
-            .radius=${this._config.gauge_radius ?? RADIUS}
+            .slotConfig=${slotMap}
             .gaugeType=${this._config.gauge_type}
-            .segments=${segments}
-            .smoothSegments=${this._config.smooth_segments}
-            .foregroundStyle=${this._config.gauge_foreground_style}
-            .backgroundStyle=${this._config.gauge_background_style}
-            .needle=${this._config.needle}
-            .startFromZero=${this._config.start_from_zero}
             .rotateGauge=${this._config.rotate_gauge}
-            .linePadding=${this._config.combine_gauges && this._config.gauge_type === "full" ? 7.5 : 0}
-            .lineOffset=${this._config.combine_gauges && this._config.gauge_type === "full" ?  3.25 : 0}
-            .invertedMode=${this._config.inverted_mode}
-            .needleConfig=${this._config.needle_config}
+            .combineGauges=${this._config.combine_gauges && this._config.gauge_type === "full"}
           ></modern-circular-gauge-element>
-          ${typeof this._config.secondary != "string" ? 
-          (this._config.secondary?.show_gauge && this._config.secondary?.show_gauge != "none") || (this._config.combine_gauges && this._config.gauge_type === "full") ?
-          this._renderSecondaryGauge()
-          : nothing
-          : nothing}
-          ${typeof this._config.tertiary != "string" ? 
-          this._config.tertiary?.show_gauge && this._config.tertiary?.show_gauge != "none" ?
-          this._renderTertiaryGauge()
-          : nothing
-          : nothing}
         </div>
         ${this._config.show_graph ? this._renderGraph() : nothing}
         <div class="gauge-state">
@@ -482,7 +566,7 @@ export class ModernCircularGauge extends LitElement {
               "--state-label-color-override": (this._config.adaptive_label_color && (!this._config.combine_gauges || this._config.gauge_type !== "full")) ? "var(--gauge-color)" : undefined,
               "font-family": this._config.state_font_family ? this._config.state_font_family : undefined })}
             .hass=${this.hass}
-            .stateObj=${stateObj}
+            .stateObj=${primarySlot.stateObj}
             .entityAttribute=${this._config.attribute}
             .stateOverride=${(segmentsLabel || stateOverride) ?? templatedState}
             .unit=${unit}
@@ -498,8 +582,8 @@ export class ModernCircularGauge extends LitElement {
             .unitSuperscript=${this._config.unit_superscript}
             .timeFormat=${this._config.time_format}
             .stateFormat=${this._config.state_format}
-            .min=${min}
-            .max=${max}
+            .min=${primarySlot.min}
+            .max=${primarySlot.max}
           ></modern-circular-gauge-state>
           ` : nothing}
           ${this._renderSecondaryState()}
@@ -537,7 +621,7 @@ export class ModernCircularGauge extends LitElement {
         </p>
       </div>
       <div class=${classMap({ "icon-center": iconCenter, "container": true, "half-gauge": this._config?.gauge_type == "half", "full-gauge": this._config?.gauge_type == "full" })}>
-        <modern-circular-gauge-element 
+        <modern-circular-gauge-element
           .gaugeType=${this._config?.gauge_type}
           .radius=${this._config?.gauge_radius ?? RADIUS}
           error
@@ -702,266 +786,6 @@ export class ModernCircularGauge extends LitElement {
     return (gauge.radius - gauge.width) * 2;
   }
 
-  private _renderTertiaryGauge(): TemplateResult {
-    if (this._config?.combine_gauges && this._config.gauge_type === "full") {
-      return html``;
-    }
-    const tertiaryObj = this._config?.tertiary as TertiaryEntity;
-    const stateObj = this.hass.states[tertiaryObj.entity || ""];
-    const templatedState = this._templateResults?.tertiaryEntity?.result;
-    const secondaryInner = (this._config?.secondary as SecondaryEntity).show_gauge == "inner";
-
-    if (!tertiaryObj) {
-      return html``;
-    }
-
-    if (tertiaryObj.show_gauge == "inner") {
-      if (!stateObj && templatedState === undefined) {
-        return html`
-        <modern-circular-gauge-element
-          class="tertiary"
-          .radius=${secondaryInner ? TERTIARY_RADIUS : INNER_RADIUS}
-          .gaugeType=${this._config?.gauge_type}
-        ></modern-circular-gauge-element>
-        `;
-      }
-
-      if (stateObj?.state === "unavailable") {
-        return html`
-        <modern-circular-gauge-element
-          class="tertiary"
-          .radius=${secondaryInner ? TERTIARY_RADIUS : INNER_RADIUS}
-          .gaugeType=${this._config?.gauge_type}
-          error
-        ></modern-circular-gauge-element>
-        `;
-      }
-
-      const domain = computeStateDomain(stateObj);
-      let secondsUntil: number | undefined;
-
-      if (stateObj?.attributes.device_class === "timestamp" ||
-        TIMESTAMP_STATE_DOMAINS.includes(domain)
-      ) {
-        secondsUntil = getTimestampRemainingSeconds(stateObj);
-        this._isTimerOrTimestamp = true;
-      }
-
-      let timerDuration: number | undefined;
-
-      if (domain === "timer") {
-        timerDuration = durationToSeconds(stateObj.attributes?.duration ?? "00:00");
-        secondsUntil = getTimerRemainingSeconds(stateObj);
-        this._isTimerOrTimestamp = true;
-      }
-
-      const min = parseNumericValue(this._templateResults?.tertiaryMin?.result ?? tertiaryObj.min) ?? DEFAULT_MIN;
-      const max = parseNumericValue(this._templateResults?.tertiaryMax?.result ?? tertiaryObj.max ?? timerDuration) ?? DEFAULT_MAX;
-      const segments = (this._templateResults?.tertiarySegments?.result as unknown) as SegmentsConfig[] ?? tertiaryObj.segments;
-      const numberState = Number(templatedState ?? secondsUntil ?? stateObj.attributes[tertiaryObj.attribute!] ?? stateObj.state);
-
-      if (isNaN(numberState)) {
-        return html`
-        <modern-circular-gauge-element
-          class="tertiary"
-          .radius=${secondaryInner ? TERTIARY_RADIUS : INNER_RADIUS}
-          .gaugeType=${this._config?.gauge_type}
-          error
-        ></modern-circular-gauge-element>
-        `;
-      }
-
-      return html`
-      <modern-circular-gauge-element
-        class="tertiary"
-        .min=${min}
-        .max=${max}
-        .value=${numberState}
-        .radius=${tertiaryObj.gauge_radius ?? (secondaryInner ? TERTIARY_RADIUS : INNER_RADIUS)}
-        .gaugeType=${this._config?.gauge_type}
-        .segments=${segments}
-        .smoothSegments=${tertiaryObj.smooth_segments}
-        .foregroundStyle=${tertiaryObj?.gauge_foreground_style}
-        .backgroundStyle=${tertiaryObj?.gauge_background_style}
-        .needle=${tertiaryObj?.needle}
-        .startFromZero=${tertiaryObj?.start_from_zero}
-        .rotateGauge=${this._config?.rotate_gauge}
-        .invertedMode=${tertiaryObj?.inverted_mode}
-        .needleConfig=${tertiaryObj?.needle_config}
-      ></modern-circular-gauge-element>
-      `;
-    } else {
-      if (!stateObj && templatedState === undefined) {
-        return html``;
-      }
-
-      const numberState = Number(templatedState ?? stateObj.attributes[tertiaryObj.attribute!] ?? stateObj.state);
-
-      if (stateObj?.state === "unavailable" && templatedState) {
-        return html``;
-      }
-  
-      if (isNaN(numberState)) {
-        return html``;
-      }
-  
-      const min = parseNumericValue(this._templateResults?.min?.result ?? this._config?.min) ?? DEFAULT_MIN; 
-      const max = parseNumericValue(this._templateResults?.max?.result ?? this._config?.max) ?? DEFAULT_MAX;
-  
-      return html`
-      <modern-circular-gauge-element
-        class="tertiary"
-        .min=${min}
-        .max=${max}
-        .value=${numberState}
-        .radius=${this._config?.gauge_radius ?? RADIUS}
-        .gaugeType=${this._config?.gauge_type}
-        .foregroundStyle=${tertiaryObj?.gauge_foreground_style}
-        .backgroundStyle=${tertiaryObj?.gauge_background_style}
-        .rotateGauge=${this._config?.rotate_gauge}
-        .invertedMode=${tertiaryObj?.inverted_mode}
-        .outter=${true}
-        .needleConfig=${tertiaryObj?.needle_config}
-      ></modern-circular-gauge-element>
-      `;
-    }
-  }
-
-  private _renderSecondaryGauge(): TemplateResult {
-    const secondaryObj = this._config?.secondary as SecondaryEntity;
-    const stateObj = this.hass.states[secondaryObj.entity || ""];
-    const templatedState = this._templateResults?.secondaryEntity?.result;
-
-    if (!secondaryObj) {
-      return html``;
-    }
-    
-    if (secondaryObj.show_gauge == "inner" || (this._config?.combine_gauges && this._config.gauge_type === "full")) {
-      if (!stateObj && templatedState === undefined) {
-        if (this._config?.combine_gauges && this._config.gauge_type === "full") {
-          return html``;
-        }
-        return html`
-        <modern-circular-gauge-element
-          class="secondary"
-          .radius=${INNER_RADIUS}
-          .gaugeType=${this._config?.gauge_type}
-        ></modern-circular-gauge-element>
-        `;
-      }
-
-      if (stateObj?.state === "unavailable") {
-        return html`
-        <modern-circular-gauge-element
-          class="secondary"
-          .radius=${this._config?.combine_gauges && this._config.gauge_type === "full" ? (this._config?.gauge_radius ?? RADIUS) : (secondaryObj.gauge_radius ?? INNER_RADIUS)}
-          .gaugeType=${this._config?.gauge_type}
-          .disableBackground=${this._config?.combine_gauges && this._config.gauge_type === "full"}
-          error
-        ></modern-circular-gauge-element>
-        `;
-      }
-
-      const domain = computeStateDomain(stateObj);
-      let secondsUntil: number | undefined;
-
-      if (stateObj?.attributes.device_class === "timestamp" ||
-        TIMESTAMP_STATE_DOMAINS.includes(domain)
-      ) {
-        secondsUntil = getTimestampRemainingSeconds(stateObj);
-        this._isTimerOrTimestamp = true;
-      }
-
-      let calculatedMax: number | undefined;
-
-      if (domain === "timer") {
-        calculatedMax = durationToSeconds(stateObj.attributes?.duration ?? "00:00");
-        secondsUntil = getTimerRemainingSeconds(stateObj);
-        this._isTimerOrTimestamp = true;
-      }
-
-      if (this._config?.combine_gauges && this._config.gauge_type === "full") {
-        calculatedMax = this._getEntityStatesSum(true);
-      }
-
-      
-      const min = parseNumericValue(this._templateResults?.secondaryMin?.result ?? secondaryObj.min) ?? DEFAULT_MIN;
-      const max = parseNumericValue(this._templateResults?.secondaryMax?.result ?? secondaryObj.max ?? calculatedMax) ?? DEFAULT_MAX;
-      const segments = (this._templateResults?.secondarySegments?.result as unknown) as SegmentsConfig[] ?? secondaryObj.segments;
-      const numberState = Number(templatedState ?? secondsUntil ?? stateObj.attributes[secondaryObj.attribute!] ?? stateObj.state);
-
-      if (isNaN(numberState)) {
-        return html`
-        <modern-circular-gauge-element
-          class="secondary"
-          .radius=${this._config?.combine_gauges && this._config.gauge_type === "full" ? (this._config?.gauge_radius ?? RADIUS) : (secondaryObj.gauge_radius ?? INNER_RADIUS)}
-          .disableBackground=${this._config?.combine_gauges && this._config.gauge_type === "full"}
-          .gaugeType=${this._config?.gauge_type}
-          error
-        ></modern-circular-gauge-element>
-        `;
-      }
-
-      return html`
-      <modern-circular-gauge-element
-        class="secondary"
-        .min=${min}
-        .max=${max}
-        .value=${numberState}
-        .radius=${this._config?.combine_gauges && this._config.gauge_type === "full" ? (this._config?.gauge_radius ?? RADIUS) : (secondaryObj.gauge_radius ?? INNER_RADIUS)}
-        .gaugeType=${this._config?.gauge_type}
-        .segments=${segments}
-        .smoothSegments=${secondaryObj.smooth_segments}
-        .foregroundStyle=${secondaryObj?.gauge_foreground_style}
-        .backgroundStyle=${secondaryObj?.gauge_background_style}
-        .needle=${secondaryObj?.needle}
-        .startFromZero=${secondaryObj.start_from_zero}
-        .rotateGauge=${this._config?.rotate_gauge}
-        .disableBackground=${this._config?.combine_gauges && this._config.gauge_type === "full"}
-        .flipGauge=${this._config?.combine_gauges && this._config.gauge_type === "full"}
-        .linePadding=${this._config?.combine_gauges && this._config.gauge_type === "full" ? 7.5 : 0}
-        .lineOffset=${this._config?.combine_gauges && this._config.gauge_type === "full" ? 3.25 : 0}
-        .invertedMode=${secondaryObj?.inverted_mode}
-        .needleConfig=${secondaryObj?.needle_config}
-      ></modern-circular-gauge-element>
-      `;
-    } else {
-      if (!stateObj && templatedState === undefined) {
-        return html``;
-      }
-
-      const numberState = Number(templatedState ?? stateObj.attributes[secondaryObj.attribute!] ?? stateObj.state);
-
-      if (stateObj?.state === "unavailable" && templatedState) {
-        return html``;
-      }
-  
-      if (isNaN(numberState)) {
-        return html``;
-      }
-  
-      const min = parseNumericValue(this._templateResults?.min?.result ?? this._config?.min) ?? DEFAULT_MIN; 
-      const max = parseNumericValue(this._templateResults?.max?.result ?? this._config?.max) ?? DEFAULT_MAX;
-  
-      return html`
-      <modern-circular-gauge-element
-        class="secondary"
-        .min=${min}
-        .max=${max}
-        .value=${numberState}
-        .radius=${this._config?.gauge_radius ?? RADIUS}
-        .gaugeType=${this._config?.gauge_type}
-        .foregroundStyle=${secondaryObj?.gauge_foreground_style}
-        .backgroundStyle=${secondaryObj?.gauge_background_style}
-        .outter=${true}
-        .rotateGauge=${this._config?.rotate_gauge}
-        .invertedMode=${secondaryObj?.inverted_mode}
-        .needleConfig=${secondaryObj?.needle_config}
-      ></modern-circular-gauge-element>
-      `;
-    }
-  }
-
   private _renderSecondaryState(): TemplateResult {
     const secondary = this._config?.secondary;
     if (!secondary) {
@@ -1029,7 +853,7 @@ export class ModernCircularGauge extends LitElement {
 
     if (secondary.adaptive_state_color || secondary.adaptive_label_color) {
       secondaryColor = "var(--gauge-color)";
-      if (secondary.show_gauge == "outter" || secondary.show_gauge == "outer") {
+      if (secondary.show_gauge == "outer") {
         secondaryColor = computeSegments(state, (this._templateResults?.segments?.result as unknown) as SegmentsConfig[] ?? this._config?.segments, this._config?.smooth_segments, this);
       } else if (segments) {
         secondaryColor = computeSegments(state, segments, this._config?.smooth_segments, this);
@@ -1176,7 +1000,7 @@ export class ModernCircularGauge extends LitElement {
 
     if (tertiary.adaptive_state_color || tertiary.adaptive_label_color) {
       adaptiveColor = "var(--gauge-color)";
-      if (tertiary.show_gauge == "outter" || tertiary.show_gauge == "outer") {
+      if (tertiary.show_gauge == "outer") {
         adaptiveColor = computeSegments(state, (this._templateResults?.segments?.result as unknown) as SegmentsConfig[] ?? this._config?.segments, this._config?.smooth_segments, this);
       } else if (segments) {
         adaptiveColor = computeSegments(state, segments, this._config?.smooth_segments, this);
@@ -1443,64 +1267,6 @@ export class ModernCircularGauge extends LitElement {
       padding: var(--full-gauge-padding);
     }
 
-    .icon-container {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      left: 0;
-      right: 0;
-      padding: inherit;
-    }
-
-    svg {
-      width: 100%;
-      height: 100%;
-      display: block;
-    }
-    g {
-      fill: none;
-    }
-    .arc {
-      fill: none;
-      stroke-linecap: round;
-      stroke-width: var(--gauge-stroke-width);
-    }
-
-    .arc.clear {
-      stroke: var(--primary-background-color);
-    }
-
-    .arc.current {
-      stroke: var(--gauge-color);
-      transition: all 1s ease 0s;
-    }
-
-    .segment {
-      fill: none;
-      stroke-width: var(--gauge-stroke-width);
-      filter: brightness(100%);
-    }
-
-    .segments {
-      opacity: 0.35;
-    }
-
-    .needle {
-      fill: none;
-      stroke-linecap: round;
-      stroke-width: var(--gauge-stroke-width);
-      stroke: var(--gauge-color);
-      transition: all 1s ease 0s;
-    }
-
-    .needle-border {
-      fill: none;
-      stroke-linecap: round;
-      stroke-width: calc((var(--gauge-stroke-width) + 4) * 1px);
-      stroke: var(--card-background-color);
-      transition: all 1s ease 0s, stroke 0.3s ease-out;
-    }
-
     .secondary {
       --gauge-color: var(--gauge-secondary-color);
     }
@@ -1509,22 +1275,13 @@ export class ModernCircularGauge extends LitElement {
       --gauge-color: var(--gauge-tertiary-color);
     }
 
-    .dual-gauge modern-circular-gauge-element {
-      --gauge-stroke-width: 4;
-      --gauge-default-stroke-width: 4;
-    }
-
-    .dot {
-      fill: none;
-      stroke-linecap: round;
-      stroke-width: calc(var(--gauge-stroke-width) * 0.5px);
-      stroke: var(--primary-text-color);
-      transition: all 1s ease 0s;
-    }
-
-    .dot.border {
-      stroke: var(--gauge-color);
-      stroke-width: var(--gauge-stroke-width);
+    .icon-container {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      padding: inherit;
     }
     `;
   }

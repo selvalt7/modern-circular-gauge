@@ -1,7 +1,7 @@
 import { html, LitElement, css, svg, nothing, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
-import { DEFAULT_MAX, DEFAULT_MIN, GAUGE_TYPE_ANGLES, MAX_ANGLE } from "../const";
-import { GaugeElementConfig, GaugeType, NeedleConfig, NeedleType, SegmentsConfig } from "../card/type";
+import { DEFAULT_MAX, DEFAULT_MIN, GAUGE_TYPE_ANGLES, MAX_ANGLE, RADIUS_MAP } from "../const";
+import { GaugeElementConfig, GaugeSlot, GaugeType, NeedleConfig, NeedleType, SegmentsConfig, EntityNames } from "../card/type";
 import { styleMap } from "lit/directives/style-map.js";
 import { ifDefined } from "lit/directives/if-defined.js";
 import { svgArc, renderPath, currentDashArc, strokeDashArc, renderColorSegments, computeSegments, getAngle, renderPathNeedle } from "../utils/gauge";
@@ -11,53 +11,19 @@ import { NEEDLE_PATHS } from "./const";
 
 @customElement("modern-circular-gauge-element")
 export class ModernCircularGaugeElement extends LitElement {
-  @property({ type: Number }) public min = DEFAULT_MIN;
-
-  @property({ type: Number }) public max = DEFAULT_MAX;
-
-  @property({ type: Number }) public value = 0;
-
-  @property({ type: Number }) public radius = 47;
+  @property({ type: Object }) public slotConfig: Map<EntityNames, GaugeSlot> = new Map<EntityNames, GaugeSlot>();
 
   @property({ type: String }) public gaugeType: GaugeType = "standard";
 
   @property({ type: Boolean }) public rotateGauge = false;
-
-  @property({ type: Array }) public segments?: SegmentsConfig[];
-
-  @property({ type: Boolean }) public smoothSegments = false;
-
-  @property({ type: Object }) public foregroundStyle?: GaugeElementConfig;
-
-  @property({ type: Object }) public backgroundStyle?: GaugeElementConfig;
-
-  @property({ type: Boolean }) public needle = false;
-
-  @property({ type: Object }) public needleConfig?: NeedleConfig;
-
-  @property({ type: String }) public customNeedlePath = "";
-
-  @property({ type: Boolean }) public startFromZero = false;
-
-  @property({ type: Boolean }) public invertedMode = false;
-
-  @property({ type: Boolean }) public outter = false;
+  
+  @property({ type: Boolean }) public combineGauges = false;
 
   @property({ type: Boolean }) public error = false;
 
-  @property({ type: Boolean }) public disableBackground = false;
-
-  @property({ type: Number }) public gaugeRotationOffset = 0;
-
-  @property({ type: Boolean }) public flipGauge = false;
-
-  @property({ type: Number }) public linePadding = 0;
-
-  @property({ type: Number }) public lineOffset = 0;
-
   @state() private _updated = false;
 
-  @state() private _path?: string;
+  @state() private _paths?: Map<EntityNames, string> = new Map<EntityNames, string>();
 
   @state() private _rotateAngle?: number;
 
@@ -67,22 +33,35 @@ export class ModernCircularGaugeElement extends LitElement {
     super.connectedCallback();
     if (!this._updated) {
       this._maxAngle = GAUGE_TYPE_ANGLES[this.gaugeType] ?? MAX_ANGLE;
-      this._path = svgArc({
-        x: 0,
-        y: 0,
-        start: 0,
-        end: this._maxAngle,
-        r: this.radius,
-      });
+      if (this.error) {
+        this._paths?.set("primary", svgArc({ x: 0, y: 0, start: 0, end: this._maxAngle, r: this.slotConfig.get('primary')?.config?.gauge_radius ?? RADIUS_MAP['primary'] }));
+      } else {
+        this.slotConfig.forEach((slot) => {
+          if (slot) {
+            const targetRadius = slot.name === "primary" ? this.slotConfig.get('primary')?.config?.gauge_radius ?? RADIUS_MAP['primary'] : slot.config.show_gauge == "outer" ?
+              this.slotConfig.get('primary')?.config.gauge_radius ?? RADIUS_MAP['primary'] :
+              this._getGaugeRadius(slot);
+            const path = svgArc({
+              x: 0,
+              y: 0,
+              start: 0,
+              end: this._maxAngle,
+              r: targetRadius,
+            });
+
+            this._paths?.set(slot.name, path);
+          }
+        });
+      }
       this._rotateAngle = (360 - this._maxAngle / 2 - 90) + (this.gaugeType == "full" && this.rotateGauge ? 180 : 0);
       this._updated = true;
     }
   }
 
   protected render() {
-    if (!this._path) {
-      return nothing;
-    }
+    // if (!this._path) {
+    //   return nothing;
+    // }
 
     if (this.error) {
       return html`
@@ -90,145 +69,213 @@ export class ModernCircularGaugeElement extends LitElement {
         overflow="visible"
         style=${styleMap({ "transform": `rotate(${this._rotateAngle}deg)` })}>
         <g>
-          ${!this.disableBackground ? renderPath("arc clear", this._path) : nothing}
+          ${renderPath("arc clear", this._paths?.get('primary') ?? '')}
         </g>
       </svg>`;
     }
 
-    if (this.outter)
-    {
-      return html`
-      <svg viewBox="-50 ${this.gaugeType == "half" ? 0 : -50} 100 ${this.gaugeType == "half" ? 50 : 100}" preserveAspectRatio="xMidYMid"
-        overflow="visible"
-        style=${styleMap({ "--gauge-stroke-width": this.foregroundStyle?.width || undefined,
-        "--gauge-color": this.foregroundStyle?.color && this.foregroundStyle?.color != "adaptive" ? computeCssColor(this.foregroundStyle?.color) : computeSegments(this.value, this.segments, this.smoothSegments, this),
-        "transform": `rotate(${this._rotateAngle}deg)` })}
-      >
-        <g>
-          ${!this.foregroundStyle?.color ? this._renderNeedle(this.min, this.max, true) : nothing}
-          ${this._renderNeedle(this.min, this.max, false)}
-        </g>
-      </svg>
+    return html`
+    <svg viewBox="-50 ${this.gaugeType == "half" ? 0 : -50} 100 ${this.gaugeType == "half" ? 50 : 100}" preserveAspectRatio="xMidYMid"
+      overflow="visible"
+      style=${styleMap({ "transform": `rotate(${this._rotateAngle}deg)` })}
+      class=${classMap({ "dual-gauge": this._isDualGauge()})}
+    >
+      ${Array.from(this.slotConfig).map(([_, slot]) => slot ? this._renderGauge(slot) : nothing)}
+    </svg>
+    `;
+  }
+
+  private _renderGauge(slot: GaugeSlot): TemplateResult {
+    if (!this._paths?.has(slot.name)) {
+      return svg``;
+    }
+
+    if (this.combineGauges && slot.name === 'tertiary') {
+      return svg``;
+    }
+
+    const path = this._paths?.get(slot.name)!;
+
+    const value = slot.value;
+
+    if (slot.config.show_gauge == "outer") {
+      if (slot.error || !value) {
+        return svg``;
+      }
+      return svg`
+      <g class=${slot.className} style=${styleMap({ "--gauge-stroke-width": slot.config.gauge_foreground_style?.width || undefined,
+      "--gauge-color": slot.config.gauge_foreground_style?.color && slot.config.gauge_foreground_style?.color != "adaptive" ? computeCssColor(slot.config.gauge_foreground_style?.color) : computeSegments(value, slot.config.segments, slot.config.smooth_segments, this)})}>
+        <!-- ${!slot.config.gauge_foreground_style?.color && (slot.config.needle_config?.type ?? "default") === "default" ? this._renderNeedle(slot, path, true) : nothing} -->
+        ${this._renderNeedle(slot, path, false)}
+      </g>
       `
-    } else {
-      const min = this.flipGauge ? -this.max : this.min;
-      const max = this.flipGauge ? this.min : this.max;
-      const current = this.needle ? undefined : currentDashArc(this.value * (this.flipGauge ? -1.0 : 1.0), min, max, this.radius, (this.startFromZero || this.flipGauge), this._maxAngle, this.linePadding, this.lineOffset, this.invertedMode);
-      const needle = this.needle ? strokeDashArc(this.value, this.value, min, max, this.radius, this._maxAngle, undefined, undefined, this.invertedMode) : undefined;
+    } else if (slot.name === "primary" || slot.config.show_gauge == "inner" || this.combineGauges) {
+      if (slot.error || !value) {
+        return svg`
+        <g>
+          ${!slot.disableBackground ? renderPath("arc clear", path) : nothing}
+        </g>`;
+      }
+      const flipGauge = this.combineGauges && slot.name === "secondary"; // TODO: Add support for combine mode
+      const slotMin = slot.min ?? DEFAULT_MIN;
+      const slotMax = slot.max ?? DEFAULT_MAX;
+      const min = flipGauge ? -slotMax : slotMin;
+      const max = flipGauge ? slotMin : slotMax;
+      const linePadding = this.combineGauges ? 7.5 : 0;
+      const lineOffset = this.combineGauges ? 3.25 : 0;
+      const disableBackground = slot.disableBackground || (this.combineGauges && slot.name === "secondary");
       
-      return html`
-        <svg viewBox="-50 ${this.gaugeType == "half" ? 0 : -50} 100 ${this.gaugeType == "half" ? 50 : 100}" preserveAspectRatio="xMidYMid"
-          overflow="visible"
-          style=${styleMap({ "--gauge-stroke-width": this.foregroundStyle?.width || undefined,
-          "--gauge-color": this.foregroundStyle?.color && this.foregroundStyle?.color != "adaptive" ? computeCssColor(this.foregroundStyle?.color) : computeSegments(this.value, this.segments, this.smoothSegments, this),
-          "transform": `rotate(${this._rotateAngle}deg)` })}
-        >
-          <g>
-            <defs>
-              <mask id="needle-border-mask">
-                <rect x="-70" y="-70" width="140" height="140" fill="white"/>
-                ${this._renderNeedle(min, max, true)}
-              </mask>
-              ${!this.disableBackground ? svg`
-              <mask id="gradient-path">
-                ${renderPath("arc", this._path, undefined, styleMap({ "stroke": "white", "stroke-width": this.backgroundStyle?.width || undefined }))}
-              </mask>
-              `: nothing}
-              <mask id="gradient-current-path">
-                ${current ? renderPath("arc current", this._path, current, styleMap({ "stroke": "white", "visibility": this.value <= min && min >= 0 ? "hidden" : "visible" })) : nothing}
-              </mask>
-            </defs>
-            ${!this.disableBackground ? svg`
-            <g class="background" mask=${ifDefined(needle ? "url(#needle-border-mask)" : undefined)} style=${styleMap({ "opacity": this.backgroundStyle?.opacity,
-              "--gauge-stroke-width": this.backgroundStyle?.width || undefined })}>
-              ${this.segments && (needle || this.backgroundStyle?.color == "adaptive") ? svg`
-              <g class=${classMap({ "segments": true, "segments-opaque": typeof this.backgroundStyle?.opacity != "undefined" })} mask=${ifDefined(this.smoothSegments ? "url(#gradient-path)" : undefined)}>
-                ${renderColorSegments(this.segments, min, max, this.radius, this.smoothSegments, this._maxAngle)}
-              </g>`
-              : svg`
-              ${renderPath("arc clear", this._path, undefined, styleMap({ "stroke": this.backgroundStyle?.color && this.backgroundStyle.color != "adaptive" ? computeCssColor(this.backgroundStyle.color) : undefined }))}
-              `}
-            </g>
-            `: nothing}
-            ${current ? this.foregroundStyle?.color == "adaptive" && this.segments ? svg`
-            <g class="foreground-segments" mask="url(#gradient-current-path)" style=${styleMap({ "opacity": this.foregroundStyle?.opacity })}>
-              ${renderColorSegments(this.segments, min, max, this.radius, this.smoothSegments, this._maxAngle)}
-            </g>
-            ` : renderPath("arc current", this._path, current, styleMap({ "visibility": (this.invertedMode ? (this.value >= max) : (this.value <= min && min >= 0)) || (this.flipGauge && this.value <= this.min) ? "hidden" : "visible", "opacity": this.foregroundStyle?.opacity }))
-            : nothing}
-            ${this._renderNeedle(min, max)}
-          </g>
-        </svg>
+      const radius = this._getGaugeRadius(slot);
+      const current = slot.config.needle ? undefined : currentDashArc(value * (flipGauge ? -1.0 : 1.0), min, max, radius, (slot.config.start_from_zero || flipGauge), this._maxAngle, linePadding, lineOffset, slot.config.inverted_mode);
+      const needle = slot.config.needle ? strokeDashArc(value, value, min, max, radius, this._maxAngle, undefined, undefined, slot.config.inverted_mode) : undefined;
+      
+      return svg`
+      <g class=${slot.className} style=${styleMap({ "--gauge-stroke-width": slot.config.gauge_foreground_style?.width || undefined,
+      "--gauge-color": slot.config.gauge_foreground_style?.color && slot.config.gauge_foreground_style?.color != "adaptive" ? computeCssColor(slot.config.gauge_foreground_style?.color) : computeSegments(value, slot.config.segments, slot.config.smooth_segments, this)})}>
+        <defs>
+          <mask id=${`${slot.name}-needle-border-mask`}>
+            <rect x="-70" y="-70" width="140" height="140" fill="white"/>
+            ${slot.config.needle ? this._renderNeedle(slot, path, true) : nothing}
+            ${this._renderOuterNeedleBorder(slot)}
+          </mask>
+          ${!disableBackground ? svg`
+          <mask id=${`${slot.name}-gradient-path`}>
+            ${renderPath("arc", path, undefined, styleMap({ "stroke": "white", "stroke-width": slot.config.gauge_background_style?.width || undefined }))}
+          </mask>
+          `: nothing}
+          <mask id=${`${slot.name}-gradient-current-path`}>
+            ${current ? renderPath("arc current", path, current, styleMap({ "stroke": "white", "visibility": value <= min && min >= 0 ? "hidden" : "visible" })) : nothing}
+          </mask>
+        </defs>
+        ${!disableBackground ? svg`
+        <g class="background" mask=${`url(#${slot.name}-needle-border-mask)`} style=${styleMap({ "opacity": slot.config.gauge_background_style?.opacity,
+          "--gauge-stroke-width": slot.config.gauge_background_style?.width || undefined })}>
+          ${slot.segments && (needle || slot.config.gauge_background_style?.color == "adaptive") ? svg`
+          <g class=${classMap({ "segments": true, "segments-opaque": typeof slot.config.gauge_background_style?.opacity != "undefined" })} mask=${ifDefined(slot.config.smooth_segments ? `url(#${slot.name}-gradient-path)` : undefined)}>
+            ${renderColorSegments(slot.segments, min, max, radius, slot.config.smooth_segments, this._maxAngle)}
+          </g>`
+          : svg`
+          ${renderPath("arc clear", path, undefined, styleMap({ "stroke": slot.config.gauge_background_style?.color && slot.config.gauge_background_style.color != "adaptive" ? computeCssColor(slot.config.gauge_background_style.color) : undefined }))}
+          `}
+        </g>
+        `: nothing}
+        ${current ? slot.config.gauge_foreground_style?.color == "adaptive" && slot.segments ? svg`
+        <g class="foreground-segments" mask=${ifDefined(`url(#${slot.name}-gradient-current-path)`)} style=${styleMap({ "opacity": slot.config.gauge_foreground_style?.opacity })}>
+          ${renderColorSegments(slot.segments, min, max, radius, slot.config.smooth_segments, this._maxAngle)}
+        </g>
+        ` : svg`<g mask=${`url(#${slot.name}-needle-border-mask)`}>
+        ${renderPath("arc current", path, current, styleMap({ "visibility": (slot.config.inverted_mode ? (value >= max) : (value <= min && min >= 0)) || (flipGauge && value <= slotMin) ? "hidden" : "visible", "opacity": slot.config.gauge_foreground_style?.opacity }))}
+        </g>`
+        : nothing}
+        ${slot.config.needle ? this._renderNeedle(slot, path) : nothing}
+      </g>
       `;
     }
+    return svg``;
+  }
+
+  private _renderOuterNeedleBorder(slot: GaugeSlot): TemplateResult {
+    if (slot.name !== "primary") {
+      return svg``;
+    }
+
+    return svg`
+      ${Array.from(this.slotConfig).map(([_, needleSlot]) => {
+        if (!needleSlot) {
+          return nothing;
+        }
+        if (needleSlot.name === "primary" || needleSlot.config.show_gauge != "outer") {
+          return nothing;
+        }
+        const path = this._paths?.get(needleSlot.name);
+        if (!path) {
+          return nothing;
+        }
+        
+        return this._renderNeedle(needleSlot, path, true);
+      })}
+    `;
   }
 
   private _renderNeedle(
-    min: number,
-    max: number,
+    slot: GaugeSlot,
+    path: string,
     border = false
   ): TemplateResult {
-    if (!this.needle && !this.outter) {
-      return svg``;
-    }
-
-    if (this.needleConfig?.type === "default" || !this.needleConfig?.type) {
-      if (this.outter) {
-        const current = strokeDashArc(this.value, this.value, this.min, this.max, this.radius, this._maxAngle, undefined, undefined, this.invertedMode);
-        return renderPath(border ? "dot border" : "dot", this._path!, current, styleMap({ "opacity": this.foregroundStyle?.opacity ?? 1, "stroke-width": this.foregroundStyle?.width, "stroke": border ? undefined : computeCssColor(this.foregroundStyle?.color ?? "") }));
-      } else {
+    if (!slot.value) return svg``;
+    const radius = slot.config.show_gauge == "outer" ? this.slotConfig.get('primary')?.config.gauge_radius ?? RADIUS_MAP['primary'] : this._getGaugeRadius(slot);
+    if (slot.config.needle_config?.type === "default" || !slot.config.needle_config?.type) {
+      // if (slot.config.show_gauge == "outer") {
+      //   const current = strokeDashArc(slot.value ?? 0, slot.value ?? 0, slot.min ?? DEFAULT_MIN, slot.max ?? DEFAULT_MAX, radius, this._maxAngle, undefined, undefined, slot.config.inverted_mode);
+      //   return renderPath(border ? "dot border" : "dot", path, current, styleMap({ "opacity": slot.config.gauge_foreground_style?.opacity ?? 1, "stroke-width": slot.config.gauge_foreground_style?.width, "stroke": border ? undefined : computeCssColor(slot.config.gauge_foreground_style?.color ?? "") }));
+      // } else {
         const needleStrokeDash = strokeDashArc(
-          this.value,
-          this.value,
-          min,
-          max,
-          this.radius,
+          slot.value,
+          slot.value,
+          slot.min ?? DEFAULT_MIN,
+          slot.max ?? DEFAULT_MAX,
+          radius,
           this._maxAngle,
           undefined,
           undefined,
-          this.invertedMode
+          slot.config.inverted_mode
         );
         const cls = border ? "needle-border" : "needle";
-        const extra = border ? styleMap({ stroke: "black", "--gauge-needle-width": this.needleConfig?.border_width }) : undefined;
-        return renderPath(cls, this._path!, needleStrokeDash, extra);
-      }
+        const extra = border ? styleMap({ stroke: "black", "--gauge-needle-width": slot.config.needle_config?.border_width }) : undefined;
+        return renderPath(cls, path, needleStrokeDash, extra);
+      // }
     }
 
-    if (this.outter && border) {
-      return svg``;
-    }
+    // if (slot.config.show_gauge == "outer" && border) {
+    //   return svg``;
+    // }
 
     const needleAngle = getAngle(
-      this.value,
-      min,
-      max,
+      slot.value,
+      slot.min ?? DEFAULT_MIN,
+      slot.max ?? DEFAULT_MAX,
       this._maxAngle,
-      this.invertedMode
+      slot.config.inverted_mode
     );
     const cls = border
-      ? `needle-${this.needleConfig?.type?.toLowerCase() || "default"}-border`
-      : `needle-${this.needleConfig?.type?.toLowerCase() || "default"}`;
-    const style = border ? styleMap({ stroke: "black", "--gauge-needle-width": this.needleConfig?.border_width, transform: `rotate(${this.needleConfig.rotate || 0}deg)` })
-      : `transform: rotate(${this.needleConfig.rotate || 0}deg); ${this.needleConfig.type === "custom" ? this.needleConfig.custom_path_style : ""}`;
-    
+      ? `needle-${slot.config.needle_config?.type?.toLowerCase() || "default"}-border`
+      : `needle-${slot.config.needle_config?.type?.toLowerCase() || "default"}`;
+    const style = border ? styleMap({ stroke: "black", "--gauge-needle-width": slot.config.needle_config?.border_width, transform: `rotate(${slot.config.needle_config?.rotate || 0}deg)` })
+      : `transform: rotate(${slot.config.needle_config?.rotate || 0}deg); ${slot.config.needle_config?.type === "custom" ? slot.config.needle_config?.custom_path_style : ""}`;
+
     return renderPathNeedle(
       cls,
-      this._getNeedlePath(),
-      this.radius,
+      this._getNeedlePath(slot),
+      radius,
       needleAngle,
-      this.needleConfig?.scale || 1,
+      slot.config.needle_config?.scale || 1,
       style
     );
   }
 
-  private _getNeedlePath(): string {
-    if (this.needleConfig?.type == "custom" && this.needleConfig.custom_path) {
-      return String(this.needleConfig.custom_path);
+  private _getNeedlePath(slot: GaugeSlot): string {
+    if (slot.config.needle_config?.type == "custom" && slot.config.needle_config.custom_path) {
+      return String(slot.config.needle_config.custom_path);
     }
-    if (this.needleConfig?.type == "default" || !this.needleConfig?.type) {
+    if (slot.config.needle_config?.type == "default" || !slot.config.needle_config?.type) {
       return "";
     }
-    return NEEDLE_PATHS[this.needleConfig?.type] || "";
+    return NEEDLE_PATHS[slot.config.needle_config?.type] || "";
+  }
+
+  private _isDualGauge(): boolean {
+    return (this.slotConfig.has("secondary") && this.slotConfig.get("secondary")?.config.show_gauge == "inner") || (this.slotConfig.has("tertiary") && this.slotConfig.get("tertiary")?.config.show_gauge == "inner");
+  }
+
+  private _getGaugeRadius(slot: GaugeSlot): number {
+    const primarySlot = this.slotConfig.get("primary");
+    const secondarySlot = this.slotConfig.get("secondary");
+    const secondaryInner = secondarySlot && secondarySlot.config.show_gauge == "inner";
+
+    if (slot.name === "tertiary") {
+      return slot.config.gauge_radius ?? (secondaryInner ? RADIUS_MAP["tertiary"] : RADIUS_MAP["secondary"]);
+    }
+    return this.combineGauges ? primarySlot?.config.gauge_radius ?? RADIUS_MAP["primary"] : slot.config.gauge_radius ?? RADIUS_MAP[slot.name];
   }
 
   static get styles() {
@@ -261,7 +308,20 @@ export class ModernCircularGaugeElement extends LitElement {
 
     .arc.current {
       stroke: var(--gauge-color);
-      transition: all 1s ease 0s;
+      transition: stroke-dasharray 1s ease 0s, stroke-dashoffset 1s ease 0s, stroke 1s ease;
+    }
+
+    .secondary {
+      --gauge-color: var(--gauge-secondary-color);
+    }
+
+    .tertiary {
+      --gauge-color: var(--gauge-tertiary-color);
+    }
+
+    .dual-gauge {
+      --gauge-stroke-width: 4;
+      --gauge-default-stroke-width: 4;
     }
 
     .segment {
@@ -282,7 +342,7 @@ export class ModernCircularGaugeElement extends LitElement {
       stroke-linecap: round;
       stroke-width: var(--gauge-stroke-width);
       stroke: var(--gauge-color);
-      transition: all 1s ease 0s;
+      transition: stroke-dasharray 1s ease 0s, stroke-dashoffset 1s ease 0s, stroke 1s ease;
     }
 
     .needle-path-group {
@@ -335,7 +395,7 @@ export class ModernCircularGaugeElement extends LitElement {
       fill: none;
       stroke-linecap: round;
       stroke-width: calc((var(--gauge-stroke-width) + var(--gauge-needle-width)) * 1px);
-      transition: all 1s ease 0s, stroke 0.3s ease-out;
+      transition: stroke-dasharray 1s ease 0s, stroke-dashoffset 1s ease 0s, stroke 1s ease;
     }
     
     .dot {
@@ -343,7 +403,7 @@ export class ModernCircularGaugeElement extends LitElement {
       stroke-linecap: round;
       stroke-width: calc(var(--gauge-stroke-width) * 0.5px);
       stroke: var(--primary-text-color);
-      transition: all 1s ease 0s;
+      transition: stroke-dasharray 1s ease 0s, stroke-dashoffset 1s ease 0s, stroke 1s ease;
     }
 
     .dot.border {
