@@ -1491,7 +1491,7 @@ export class ModernCircularGauge extends LitElement {
 
     ha-card {
       width: 100%;
-      height: 100%;
+      height: auto; aspect-ratio: 1 / 1;
       display: flex;
       padding: 10px;
       flex-direction: column-reverse;
@@ -1642,7 +1642,7 @@ export class ModernCircularGauge extends LitElement {
 
     svg {
       width: 100%;
-      height: 100%;
+      height: auto; aspect-ratio: 1 / 1;
       display: block;
     }
     g {
