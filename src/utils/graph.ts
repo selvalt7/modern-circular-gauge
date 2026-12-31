@@ -1,5 +1,6 @@
 import { SegmentsConfig } from "../card/type";
 import { MCGGraphConfig, MCGGraphEntity } from "../components/type";
+import { DEFAULT_MAX, DEFAULT_MIN } from "../const";
 import { EntityHistoryState, HistoryStates } from "../ha/data/history";
 import { valueToPercentage } from "./gauge";
 
@@ -133,7 +134,7 @@ export const toGraphHistoryPoints = (history: EntityHistoryState[]): GraphHistor
   const points: GraphHistoryPoint[] = [];
   for (const item of history) {
     const state = Number(item.s);
-    if (!Number.isNaN(state)) {
+    if (Number.isFinite(state)) {
       points.push({
         state,
         last_changed: item.lu * 1000,
@@ -157,6 +158,33 @@ const historyMinMax = (history: GraphHistoryPoint[]): { min: number; max: number
   return { min, max };
 };
 
+export const normalizeGraphLimits = (
+  min: number,
+  max: number,
+  fallbackMin = DEFAULT_MIN,
+  fallbackMax = DEFAULT_MAX
+): { min: number; max: number } => {
+  let nextMin = Number.isFinite(min) ? min : fallbackMin;
+  let nextMax = Number.isFinite(max) ? max : fallbackMax;
+
+  if (nextMin > nextMax) {
+    const swapped = nextMin;
+    nextMin = nextMax;
+    nextMax = swapped;
+  }
+
+  if (nextMin === nextMax) {
+    const padding = Math.max(Math.abs(nextMin) * 0.05, 1);
+    nextMin -= padding;
+    nextMax += padding;
+  }
+
+  return { min: nextMin, max: nextMax };
+};
+
+export const finiteGraphNumber = (value: number, fallback = 0): number =>
+  Number.isFinite(value) ? value : fallback;
+
 export const calcGraphCoordinates = (
   history: EntityHistoryState[],
   hours: number,
@@ -167,8 +195,10 @@ export const calcGraphCoordinates = (
 ): GraphCoordinateResult | undefined => {
   const points = toGraphHistoryPoints(history);
   const observed = historyMinMax(points);
-  const min = limits.min !== undefined ? limits.min : observed.min;
-  const max = limits.max !== undefined ? limits.max : observed.max;
+  const { min, max } = normalizeGraphLimits(
+    limits.min !== undefined ? limits.min : observed.min,
+    limits.max !== undefined ? limits.max : observed.max
+  );
 
   const graphStart = now - hours * 3600 * 1000;
   let initialValue: GraphHistoryPoint | undefined;
@@ -231,8 +261,9 @@ export const calcGraphPoints = (
   let xRatio = width / Math.max(1, totalPoints - 1);
   xRatio = isFinite(xRatio) ? xRatio : width;
 
+  const safeLimits = normalizeGraphLimits(min, max);
   const getY = (value: number): number =>
-    Math.abs(valueToPercentage(value, min, max) - 1) * GRAPH_HEIGHT + GRAPH_STROKE_WIDTH / 2;
+    Math.abs(valueToPercentage(finiteGraphNumber(value, safeLimits.min), safeLimits.min, safeLimits.max) - 1) * GRAPH_HEIGHT + GRAPH_STROKE_WIDTH / 2;
 
   let lastValue = min;
   for (const bucket of history) {
@@ -250,10 +281,10 @@ export const calcGraphPoints = (
     } else {
       value = lastValue;
     }
-    coords.push([xRatio * i, getY(value)]);
+    coords.push([finiteGraphNumber(xRatio * i), finiteGraphNumber(getY(value), GRAPH_STROKE_WIDTH / 2)]);
   }
 
-  coords.push([width, getY(lastValue)]);
+  coords.push([finiteGraphNumber(width, GRAPH_WIDTH), finiteGraphNumber(getY(lastValue), GRAPH_STROKE_WIDTH / 2)]);
   return coords;
 };
 

@@ -14,10 +14,12 @@ import {
   DEFAULT_HOURS_TO_SHOW,
   DEFAULT_POINTS_PER_HOUR,
   GRAPH_WIDTH,
+  finiteGraphNumber,
   graphConfigsEqual,
   graphEntityIds,
   graphSubscriptionKey,
   historySeriesFingerprint,
+  normalizeGraphLimits,
 } from "../utils/graph";
 
 @customElement("modern-circular-gauge-graph")
@@ -96,10 +98,14 @@ export class ModernCircularGaugeGraph extends LitElement {
 
       const path = this._paths.get(entity) ?? buildGraphPath(coords);
       const entityConfig = this.config?.entitys?.get(entity);
-      const segmentsGradient = this._computeGradient(
-        entityConfig?.segments ?? [],
+      const limits = normalizeGraphLimits(
         this._limits.get(entity)?.min ?? DEFAULT_MIN,
         this._limits.get(entity)?.max ?? DEFAULT_MAX
+      );
+      const segmentsGradient = this._computeGradient(
+        entityConfig?.segments ?? [],
+        limits.min,
+        limits.max
       );
 
       graphs.push(svg`
@@ -150,13 +156,14 @@ export class ModernCircularGaugeGraph extends LitElement {
       const height = 16;
       const strokeWidth = 4;
       const halfStrokeWidth = strokeWidth / 2;
+      const limits = normalizeGraphLimits(min ?? DEFAULT_MIN, max ?? DEFAULT_MAX);
 
       return sortedSegments.map((segment, index) => {
-        const offset = this._remapValue(valueToPercentageUnclamped(Number(segment.from), min ?? DEFAULT_MIN, max ?? DEFAULT_MAX), 0.0, 1.0, halfStrokeWidth / height, (height - halfStrokeWidth) / height) * 100;
+        const offset = finiteGraphNumber(this._remapValue(valueToPercentageUnclamped(finiteGraphNumber(Number(segment.from), limits.min), limits.min, limits.max), 0.0, 1.0, halfStrokeWidth / height, (height - halfStrokeWidth) / height) * 100);
         const color = typeof segment.color === "object" ? `rgb(${segment.color[0]},${segment.color[1]},${segment.color[2]})` : segment.color;
         let hardStop: TemplateResult | undefined;
         if (sortedSegments[index + 1] && !this.config?.smooth_segments) {
-          const nextOffset = this._remapValue(valueToPercentageUnclamped(Number(sortedSegments[index + 1].from), min ?? DEFAULT_MIN, max ?? DEFAULT_MAX), 0.0, 1.0, halfStrokeWidth / height, (height - halfStrokeWidth) / height) * 100;
+          const nextOffset = finiteGraphNumber(this._remapValue(valueToPercentageUnclamped(finiteGraphNumber(Number(sortedSegments[index + 1].from), limits.min), limits.min, limits.max), 0.0, 1.0, halfStrokeWidth / height, (height - halfStrokeWidth) / height) * 100);
           hardStop = svg`<stop offset="${nextOffset}%" stop-color="${color}" />`;
         }
         return svg`<stop offset="${offset}%" stop-color="${color}" />${hardStop || ""}`;
@@ -166,8 +173,11 @@ export class ModernCircularGaugeGraph extends LitElement {
   }
 
   private _remapValue(value: number, inMin: number, inMax: number, outMin: number, outMax: number): number {
+    if (inMax === inMin) {
+      return outMin;
+    }
     const newRange = ((value - inMin) * (outMax - outMin)) / (inMax - inMin) + outMin;
-    return newRange;
+    return finiteGraphNumber(newRange, outMin);
   }
 
   private _syncHistorySubscription(): void {
