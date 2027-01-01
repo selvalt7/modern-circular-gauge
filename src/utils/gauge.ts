@@ -216,17 +216,29 @@ export function computeSegments(numberState: number, segments: SegmentsConfig[] 
             let color = typeof segment.color === "object" ? rgbToHex(segment.color) : computeCssColor(segment.color);
 
             if (color.includes("var(--") && element) {
-              color = getComputedStyle(element).getPropertyValue(color.replace(/(var\()|(\))/g, "").trim());
+              const resolved = getComputedStyle(element).getPropertyValue(color.replace(/(var\()|(\))/g, "").trim()).trim();
+              if (resolved) {
+                color = resolved;
+              }
             }
 
             const nextSegment = sortedSegments[i + 1] ? sortedSegments[i + 1] : segment;
+            const from = Number(segment.from);
+            const nextFrom = Number(nextSegment.from);
+            if (nextSegment === segment || from === nextFrom) {
+              return color;
+            }
+
             let nextColor = typeof nextSegment.color === "object" ? rgbToHex(nextSegment.color) : computeCssColor(nextSegment.color);
 
             if (nextColor.includes("var(--") && element) {
-              nextColor = getComputedStyle(element).getPropertyValue(nextColor.replace(/(var\()|(\))/g, "").trim());
+              const resolved = getComputedStyle(element).getPropertyValue(nextColor.replace(/(var\()|(\))/g, "").trim()).trim();
+              if (resolved) {
+                nextColor = resolved;
+              }
             }
 
-            return interpolateColor(color, nextColor, valueToPercentage(numberState, Number(segment.from), Number(nextSegment.from)));
+            return interpolateColor(color, nextColor, valueToPercentage(numberState, from, nextFrom));
           } else {
             const color = typeof segment.color === "object" ? rgbToHex(segment.color) : computeCssColor(segment.color);
             return color;
