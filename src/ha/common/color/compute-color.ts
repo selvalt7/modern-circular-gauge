@@ -28,8 +28,9 @@ export const THEME_COLORS = new Set([
 ]);
 
 export function computeCssColor(color: string): string {
-  if (THEME_COLORS.has(color)) {
-    return `var(--${color}-color)`;
+  const trimmed = typeof color === "string" ? color.trim() : color;
+  if (THEME_COLORS.has(trimmed)) {
+    return `var(--${trimmed}-color)`;
   }
-  return color;
+  return trimmed;
 }
