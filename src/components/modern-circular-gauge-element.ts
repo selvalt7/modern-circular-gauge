@@ -99,7 +99,7 @@ export class ModernCircularGaugeElement extends LitElement {
     const value = slot.value;
 
     if (slot.config.show_gauge == "outer") {
-      if (slot.error || !value) {
+      if (slot.error || typeof value === "undefined" || value === null) {
         return svg``;
       }
       return svg`
@@ -110,13 +110,13 @@ export class ModernCircularGaugeElement extends LitElement {
       </g>
       `
     } else if (slot.name === "primary" || slot.config.show_gauge == "inner" || this.combineGauges) {
-      if (slot.error || !value) {
+      if (slot.error || typeof value === "undefined" || value === null) {
         return svg`
         <g>
           ${!slot.disableBackground ? renderPath("arc clear", path) : nothing}
         </g>`;
       }
-      const flipGauge = this.combineGauges && slot.name === "secondary"; // TODO: Add support for combine mode
+      const flipGauge = this.combineGauges && slot.name === "secondary";
       const slotMin = slot.min ?? DEFAULT_MIN;
       const slotMax = slot.max ?? DEFAULT_MAX;
       const min = flipGauge ? -slotMax : slotMin;
@@ -202,7 +202,7 @@ export class ModernCircularGaugeElement extends LitElement {
     path: string,
     border = false
   ): TemplateResult {
-    if (!slot.value) return svg``;
+    if (typeof slot.value === "undefined" || slot.value === null) return svg``;
     const radius = slot.config.show_gauge == "outer" ? this.slotConfig.get('primary')?.config.gauge_radius ?? RADIUS_MAP['primary'] : this._getGaugeRadius(slot);
     if (slot.config.needle_config?.type === "default" || !slot.config.needle_config?.type) {
       // if (slot.config.show_gauge == "outer") {
